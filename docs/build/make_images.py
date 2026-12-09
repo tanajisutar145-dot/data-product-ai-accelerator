@@ -260,8 +260,86 @@ def wireframe():
     save(fig, "08_ui_sketch.png")
 
 
+# 0 ---------------------------------------------------------------- overview poster
+def overview():
+    W, H = 14, 10
+    fig, ax = canvas(W, H)
+    ax.text(W / 2, H - 0.35, "ProductForge: AI accelerator for data products", ha="center", va="center",
+            fontsize=19, fontweight="bold", color=NAVY)
+    ax.text(W / 2, H - 0.75, "Requirement document in, reviewed and deployed data product with contract out. Standalone, one instance per engagement, complements the client platform.",
+            ha="center", va="center", fontsize=8.6, color=GREY, style="italic")
+    # inputs
+    box(ax, 0.3, 6.2, 2.3, 2.7, "", fc=LIGHT, ec="#C9D4E0")
+    ax.text(1.45, 8.72, "INPUTS", ha="center", fontsize=9, fontweight="bold", color=NAVY)
+    ins = ["Requirement doc\n(Word / PDF / free text)", "Source systems\n(live read-only or upload)",
+           "Existing target tables\n(reuse / extend)", "Template packs (YAML)\nOMOP, CDISC, FHIR"]
+    for i, t in enumerate(ins):
+        box(ax, 0.42, 8.0 - i * 0.58, 2.06, 0.5, t, fc="white", tc=DARK, ec=TEAL, fs=6.9)
+    # stages
+    stages = [("1 Intake &\nProfiling", TEAL, "Source analysis,\nPHI/PII tags"),
+              ("2 Raw Dataset\nMapping", TEAL, "Datasets + tables\nYAML / JSON"),
+              ("3 Data Model", NAVY, "Kimball / DV2 / 3NF\nUML, DBML, XMI"),
+              ("4 Physical\nModel", NAVY, "Per-platform DDL,\nALTER for extend"),
+              ("5 Build", ORANGE, "Dry-run, diff,\ndeploy, rollback"),
+              ("6 Data\nContract", PURPLE, "ODCS YAML\n(open format)")]
+    bw, gap, x0 = 1.5, 0.22, 2.95
+    for i, (t, c, d) in enumerate(stages):
+        x = x0 + i * (bw + gap)
+        box(ax, x, 7.75, bw, 1.15, t, fc=c, fs=9, bold=True)
+        box(ax, x, 6.85, bw, 0.8, d, fc=LIGHT, tc=DARK, ec="#C9D4E0", fs=7.2)
+        if i < 5:
+            arrow(ax, x + bw + 0.01, 8.32, x + bw + gap - 0.01, 8.32, color=DARK)
+    arrow(ax, 2.62, 8.3, 2.93, 8.3, color=DARK)
+    # clarification + gate
+    box(ax, 2.95, 6.28, 10.75, 0.45, "", fc="#E8F5F4", ec=TEAL)
+    ax.text(8.32, 6.5, "At EVERY stage the AI asks back:  gap check  >  question batch with recommended defaults  >  blocking / non-blocking  >  answers remembered",
+            ha="center", va="center", fontsize=7.4, color=DARK, fontweight="bold")
+    box(ax, 0.3, 5.7, 13.4, 0.42, "", fc="#FFF4E8", ec=ORANGE)
+    ax.text(7.0, 5.91, "Each stage gate:  AI draft  >  human edit  >  review & comment  >  approve (versioned, audited)  >  next stage unlocks.   Roles: Admin, Architect, Reviewer, Approver",
+            ha="center", va="center", fontsize=7.3, color=DARK, fontweight="bold")
+    # row B panels
+    py, ph = 2.9, 2.65
+
+    def panel(x, w, title, color, lines):
+        box(ax, x, py, w, ph, "", fc="white", ec=color, lw=1.8)
+        box(ax, x, py + ph - 0.4, w, 0.4, title, fc=color, fs=8.6, bold=True)
+        for j, l in enumerate(lines):
+            ax.text(x + 0.12, py + ph - 0.65 - j * 0.29, l, fontsize=6.9, color=DARK, va="center")
+    panel(0.3, 3.5, "Canonical model + renderers", NAVY,
+          ["One dialect-neutral JSON model = single source", "> UML / ER: PlantUML, Mermaid", "> DBML + SQL, XMI (ERwin, Sparx EA, PowerDesigner)",
+           "> Excel / Word design docs", "> DDL per platform (adapters)", "> ODCS data contract",
+           "Edit in diagram, grid or text; full diff"])
+    panel(3.95, 3.15, "Template packs (YAML folders)", TEAL,
+          ["Drop a folder = new industry pack", "pack.yaml, models/, patterns/", "glossary, classification, naming", "questions.yaml, contract-defaults",
+           "Reload without restart + validation", "workspace > custom > built-in", "Approved model saved back as YAML"])
+    panel(7.25, 3.15, "Reuse check on existing tables", ORANGE,
+          ["Score: columns, grain/keys, naming,", "classification, freshness", "90%+  REUSE as is", "40-89%  EXTEND (ALTER only)",
+           "<40%  CREATE new", "Thresholds configurable;", "human makes the final call"])
+    panel(10.55, 3.15, "AI design", PURPLE,
+          ["Provider: Claude / Azure OpenAI / Ollama", "Metadata only by default", "Copilot proposes model patches", "with visible diff; never approves",
+           "or deploys. Hybrid source matching:", "profiling stats + embeddings + LLM", "Data quality rules: out of scope"])
+    # row C
+    cy, ch = 1.45, 1.3
+
+    def small(x, w, title, color, text):
+        box(ax, x, cy, w, ch, "", fc=LIGHT, ec=color, lw=1.4)
+        ax.text(x + w / 2, cy + ch - 0.2, title, ha="center", fontsize=8.2, fontweight="bold", color=color)
+        ax.text(x + w / 2, cy + 0.45, text, ha="center", va="center", fontsize=6.9, color=DARK, linespacing=1.4)
+    small(0.3, 2.55, "Workspace", NAVY, "Many data products\nShared asset catalog\nImpact analysis")
+    small(3.0, 2.55, "Platforms", TEAL, "Databricks first\nSnowflake, Fabric, BigQuery,\nRedshift / Postgres (phase 2)")
+    small(5.7, 2.55, "Security & compliance", RED, "PHI/PII auto-tagging\nLocal users + roles\nPart 11 hardening (phase 3)")
+    small(8.4, 2.55, "Demo kit", GREEN, "Seeded generator + snapshot\nHealthcare sources + target\nstart.ps1 --demo, recorded AI")
+    small(11.1, 2.6, "Stack & install", PURPLE, "FastAPI + React + SQLite\nIn-process vector index\nWindows venv, no Docker")
+    # roadmap
+    ax.text(0.3, 1.25, "ROADMAP", fontsize=7.5, fontweight="bold", color=GREY)
+    box(ax, 0.3, 0.3, 4.4, 0.8, "MVP: thin end-to-end\nDatabricks + Kimball + healthcare", fc=GREEN, fs=7.8, bold=True)
+    box(ax, 4.8, 0.3, 4.4, 0.8, "Phase 2: more platforms,\nDV2 / 3NF, catalog sync", fc=TEAL, fs=7.8, bold=True)
+    box(ax, 9.3, 0.3, 4.4, 0.8, "Phase 3: Part 11, SSO,\nmore industry packs", fc=NAVY, fs=7.8, bold=True)
+    save(fig, "00_overview.png")
+
+
 if __name__ == "__main__":
-    for f in (pipeline, architecture, canonical, reuse, approval, workspace, roadmap, wireframe):
+    for f in (overview, pipeline, architecture, canonical, reuse, approval, workspace, roadmap, wireframe):
         f()
         print("ok", f.__name__)
 

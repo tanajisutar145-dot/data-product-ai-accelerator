@@ -16,6 +16,8 @@ This file is the single source for the product design. Infographics live in `doc
 
 ## 1. Summary
 
+![ProductForge at a glance](docs/img/00_overview.png)
+
 ProductForge is a delivery accelerator for a data services company. A team uploads the requirement document for a data product, and the app guides them through six stages: profile the relevant source systems, map the raw datasets needed, design the data model, generate the physical model (DDL), push it to the data platform, and draft a data contract. AI produces a first draft at every stage; people edit, review and approve it before the next stage unlocks.
 
 It is deliberately **standalone**. It does not replace the client's platform, catalog or pipelines. It reads from them, produces reviewed artifacts, and deploys only DDL after explicit approval.
