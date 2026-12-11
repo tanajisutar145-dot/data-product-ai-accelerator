@@ -1,0 +1,40 @@
+id: S07
+title: "Stage 2: Raw dataset mapping"
+route: /products/{id}/mapping
+req: [6, "4 Stage 2", 13]
+purpose: "List the raw datasets and table names required per requirement entity, with the reuse / extend / create decision. Scope is requirement to datasets and table names only."
+roles: { edit: [admin, architect], comment: [reviewer], approve: [approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Mapping v1 [draft]  [Generate] [Reuse check] [View: Grid|YAML|JSON]     |
+  +-------------------------------------------------------------------------+
+  | Requirement entity | Dataset / table        | Source sys | Decision      |
+  | Patient            | EHR.PATIENT            | EHR_DB     | (R) dw.dim_pat 92%|
+  | Encounter          | EHR.ENCOUNTER          | EHR_DB     | (E) dw.fct_enc 61%|
+  | Facility           | EHR.FACILITY           | EHR_DB     | (C) new           |
+  +-------------------------------------------------------------------------+
+  | Row detail: why needed, score breakdown, candidate existing tables      |
+  |  columns covered 70 | grain 100 | naming 80 | class. 100 | fresh 90      |
+  |  [Reuse] [Extend] [Create new]        Questions (1)   Comments          |
+  +-------------------------------------------------------------------------+
+regions:
+  - id: mapping_grid
+    type: editable_table
+    columns: [requirement_entity, dataset_name, table_name, source_system, why_needed, decision, target_ref, coverage_score, confidence]
+    row_actions: [edit, add_row, delete_row, comment, accept_ai_suggestion]
+  - { id: yaml_view, type: code_editor, language: yaml, behaviour: "Two-way sync with grid; schema-validated; errors inline", sample: "product-design.md Appendix B" }
+  - id: reuse_detail
+    type: side_panel
+    content: "Score signals (columns, grain/keys, naming, classification, freshness), candidate tables ranked, missing columns for Extend."
+  - { id: questions, component: QuestionsPanel }
+actions:
+  - { id: generate, label: "Generate mapping", api: "POST .../mapping/generate" }
+  - { id: reuse_check, label: "Run reuse check", api: "POST .../mapping/reuse-check", effect: "Scores existing tables; thresholds from workspace settings (default reuse 90, extend 40)" }
+  - { id: decide, label: "Set decision", effect: "Human overrides AI recommendation; requires reason if differs from score band" }
+  - { id: save, label: "Save", api: "PUT .../mapping" }
+  - { id: export, component: ExportMenu, formats: [yaml, json, xlsx] }
+rules:
+  - "Extend decisions later produce ALTER statements only; never drop or recreate (req 4 Stage 4)."
+  - "Decision badge uses ReuseBadge; hover shows the score breakdown."
+states:
+  no_inventory: "Reuse check disabled with link to refresh the target inventory."

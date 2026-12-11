@@ -1,0 +1,20 @@
+id: S01
+title: Sign in
+route: /login
+req: [3, 15]
+purpose: "Local user sign-in (MVP). OIDC/SSO button appears in phase 3."
+roles: [anonymous]
+wireframe: |
+  +--------------------------------------+
+  |            ProductForge              |
+  |   Username  [____________________]   |
+  |   Password  [____________________]   |
+  |   [ Sign in ]      (phase 3: SSO)    |
+  +--------------------------------------+
+regions:
+  - { id: form, fields: [username, password], validation: "both required" }
+actions:
+  - { id: sign_in, label: "Sign in", effect: "Starts session, redirects to /", api: "POST /auth/login" }
+states:
+  error: "Invalid credentials message; no hint which field was wrong. Lock after configurable failed attempts."
+  first_run: "If no users exist, show 'Create first Admin' form."

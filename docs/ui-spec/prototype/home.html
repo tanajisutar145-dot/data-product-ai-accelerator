@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ProductForge - Home prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Static prototype of screen S02 (see ../screens/02-home-products.yaml and ../01-enterprise-ui-standards.yaml). Open in any browser. -->
+<style>
+:root{--navy:#1F3A5F;--teal:#0E8F8A;--orange:#E8833A;--green:#3C9D5D;--purple:#6B5BA8;--red:#C8473F;--amber:#D99A22;--blue:#4C84C4;
+--bg:#F3F6FA;--panel:#fff;--border:#DCE3EC;--text:#22303F;--muted:#6F7F91;--row:36px;--hover:#EEF4FB;}
+body.dark{--bg:#0F1823;--panel:#14202E;--border:#25364A;--text:#E6EDF5;--muted:#8A97A6;--hover:#1B2B3F;}
+*{box-sizing:border-box}body{margin:0;font:13px/1.4 "Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+.top{height:48px;background:var(--navy);color:#fff;display:flex;align-items:center;gap:12px;padding:0 14px}
+.logo{font-weight:700;font-size:15px;letter-spacing:.2px}.ws{background:#2C4D78;border-radius:6px;padding:5px 10px;font-size:12px}
+.env{background:var(--orange);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-left:6px}
+.search{flex:1;max-width:560px;background:#2C4D78;border-radius:6px;padding:7px 12px;color:#B9C7D8;font-size:12px;display:flex;justify-content:space-between;cursor:pointer}
+.kbd{background:#1F3A5F;border:1px solid #4A6C96;border-radius:4px;padding:0 6px;font-size:10px;color:#DDE7F2}
+.sp{flex:1}.ibtn{position:relative;background:#2C4D78;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer}
+.badge{position:absolute;top:-5px;right:-5px;background:var(--orange);border-radius:9px;font-size:10px;font-weight:700;padding:0 5px}
+.av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;vertical-align:middle}
+.body{flex:1;display:flex;min-height:0}
+nav{width:216px;background:#1B2E47;color:#CBD7E6;padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:12.5px}
+nav a:hover{background:#26405F}nav a.on{background:var(--teal);color:#fff;font-weight:600}
+nav .cnt{margin-left:auto;background:#35557D;border-radius:9px;padding:0 7px;font-size:10px}
+nav .h{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:#7F94AE;margin:14px 10px 4px}
+main{flex:1;overflow:auto;padding:14px 18px 10px;min-width:0}
+.crumb{font-size:11.5px;color:var(--muted);margin-bottom:6px}.crumb b{color:var(--text)}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:12px}h1{font-size:20px;margin:0;color:var(--navy)}body.dark h1{color:#fff}
+.btn{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer}
+.btn.p{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}.btn:hover{filter:brightness(.96)}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer}.kpi:hover{border-color:var(--teal)}
+.kpi .n{font-size:24px;font-weight:700}.kpi .l{color:var(--muted);font-size:11.5px}.kpi .d{font-size:11px;font-weight:600}
+.up{color:var(--green)}.dn{color:var(--red)}.kpi svg{float:right;margin-top:6px}
+.grid2{display:grid;grid-template-columns:1.7fr 1fr;gap:10px;margin-bottom:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:8px}
+.card h3{margin:0;padding:10px 12px;font-size:12.5px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.card h3 small{color:var(--muted);font-weight:400}
+.act{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border)}.act:last-child{border:0}
+.act .t{flex:1}.act .t b{display:block}.act .t span{color:var(--muted);font-size:11.5px}
+.tl{padding:6px 12px}.tl div{padding:6px 0 6px 14px;border-left:2px solid var(--border);position:relative;font-size:12px}
+.tl div:before{content:"";position:absolute;left:-5px;top:11px;width:8px;height:8px;border-radius:50%;background:var(--teal)}.tl small{color:var(--muted);display:block}
+.tools{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.views{display:flex;gap:2px}.views span{padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12px;color:var(--muted)}
+.views span.on{background:var(--hover);color:var(--teal);font-weight:600}
+.fi{border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:12px;background:var(--panel);color:var(--text);min-width:200px}
+.chip{border:1px solid var(--border);border-radius:14px;padding:3px 10px;font-size:11.5px;cursor:pointer;background:var(--panel)}.chip.on{background:var(--hover);border-color:var(--teal);color:var(--teal)}
+table{width:100%;border-collapse:collapse}th{position:sticky;top:0;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:var(--bg);padding:0 10px;height:32px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{height:var(--row);padding:0 10px;border-bottom:1px solid var(--border);white-space:nowrap}tr.r:hover{background:var(--hover);cursor:pointer}tr.sel{background:#E5F3F2}body.dark tr.sel{background:#16383A}
+td a{color:var(--navy);font-weight:600;text-decoration:none}body.dark td a{color:#8DC3FF}td a:hover{text-decoration:underline}
+.pill{display:inline-block;border-radius:10px;padding:1px 9px;font-size:11px;font-weight:600;color:#fff}
+.seg{display:inline-flex;gap:2px;vertical-align:middle}.seg i{width:15px;height:9px;border-radius:2px;background:#D5DDE6}
+.seg .a{background:var(--green)}.seg .r{background:var(--amber)}.seg .d{background:var(--blue)}.seg .s{background:var(--orange)}
+.cls{font-size:10px;font-weight:700;border-radius:3px;padding:1px 5px;background:#F6E0DE;color:var(--red)}
+.bulk{display:none;background:var(--navy);color:#fff;padding:7px 12px;align-items:center;gap:12px;font-size:12px}.bulk.show{display:flex}.bulk .btn{background:#2C4D78;color:#fff;border-color:#4A6C96}
+.foot{display:flex;justify-content:space-between;padding:7px 12px;color:var(--muted);font-size:11.5px}
+.status{height:24px;background:var(--panel);border-top:1px solid var(--border);display:flex;gap:18px;align-items:center;padding:0 14px;font-size:11px;color:var(--muted)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:5px}
+.drawer{position:fixed;right:0;top:48px;bottom:24px;width:340px;background:var(--panel);border-left:1px solid var(--border);box-shadow:-4px 0 16px rgba(0,0,0,.12);transform:translateX(100%);transition:.18s;padding:14px;overflow:auto;z-index:5}
+.drawer.open{transform:none}.drawer h2{margin:0 0 2px;font-size:16px}.drawer .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)}.drawer .row span:first-child{color:var(--muted)}
+.pal{display:none;position:fixed;inset:0;background:rgba(10,20,35,.45);z-index:9;align-items:flex-start;justify-content:center;padding-top:90px}.pal.open{display:flex}
+.pal div.b{width:560px;background:var(--panel);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.3);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--border);padding:14px;font-size:14px;background:transparent;color:var(--text);outline:0}
+.pal li{list-style:none;padding:8px 14px;display:flex;justify-content:space-between}.pal li:hover{background:var(--hover)}.pal ul{margin:0;padding:4px 0}.pal small{color:var(--muted)}
+.spark{display:inline-block;vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="logo">ProductForge</span>
+  <span class="ws">Acme Health<span class="env">DEMO</span> &#9662;</span>
+  <div class="search" onclick="pal(1)"><span>Search or run a command...</span><span class="kbd">Ctrl K</span></div>
+  <span class="sp"></span>
+  <span class="ibtn">Jobs &middot; 1 running</span>
+  <span class="ibtn">Notifications<span class="badge">4</span></span>
+  <span class="ibtn" onclick="document.body.classList.toggle('dark')">Theme</span>
+  <span class="av" style="background:var(--teal)">JD</span>
+</div>
+<div class="body">
+<nav>
+  <a class="on">Products <span class="cnt">6</span></a>
+  <a>Asset catalog <span class="cnt">128</span></a>
+  <a>Templates</a>
+  <a>Approval inbox <span class="cnt" style="background:var(--orange);color:#fff">3</span></a>
+  <div class="h">Pinned</div>
+  <a>Readmissions</a><a>Claims 360</a>
+  <div class="h">Workspace</div>
+  <a>Audit log</a><a>Admin</a>
+  <div style="margin-top:auto;font-size:11px;color:#7F94AE;padding:8px 10px">Role: Architect<br>v0.1 &middot; demo build</div>
+</nav>
+<main>
+  <div class="crumb">Acme Health &rsaquo; <b>Products</b></div>
+  <div class="head"><h1>Products</h1><span style="color:var(--muted)">6 data products &middot; 2 platforms</span><span class="sp" style="flex:1"></span>
+    <button class="btn">Import</button><button class="btn">Customize</button><button class="btn p">+ New product</button></div>
+
+  <div class="kpis">
+    <div class="kpi"><svg class="spark" width="64" height="26"><polyline fill="none" stroke="#1F3A5F" stroke-width="2" points="0,20 12,18 24,14 36,15 48,8 64,4"/></svg><div class="n">6</div><div class="l">Data products</div><div class="d up">&#9650; 2 this month</div></div>
+    <div class="kpi"><svg width="64" height="26"><polyline fill="none" stroke="#E8833A" stroke-width="2" points="0,6 12,10 24,8 36,16 48,14 64,18"/></svg><div class="n" style="color:var(--orange)">3</div><div class="l">Awaiting my action</div><div class="d dn">&#9650; 1 since yesterday</div></div>
+    <div class="kpi"><svg width="64" height="26"><polyline fill="none" stroke="#C8473F" stroke-width="2" points="0,18 12,12 24,14 36,8 48,10 64,4"/></svg><div class="n" style="color:var(--red)">5</div><div class="l">Blocking questions</div><div class="d dn">&#9650; 2 this week</div></div>
+    <div class="kpi"><svg width="64" height="26"><polyline fill="none" stroke="#3C9D5D" stroke-width="2" points="0,20 12,16 24,17 36,10 48,8 64,5"/></svg><div class="n" style="color:var(--green)">74%</div><div class="l">Tables reused or extended</div><div class="d up">&#9650; 6 pts</div></div>
+    <div class="kpi"><svg width="64" height="26"><polyline fill="none" stroke="#6B5BA8" stroke-width="2" points="0,14 12,16 24,12 36,14 48,9 64,10"/></svg><div class="n" style="color:var(--purple)">2.4d</div><div class="l">Avg time per stage approval</div><div class="d up">&#9660; 0.6d faster</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h3>Awaiting my action <small>3 items &middot; <a style="color:var(--teal)">Open inbox</a></small></h3>
+      <div class="act"><span class="av" style="background:var(--navy)">JD</span><div class="t"><b>Readmissions / Model v3</b><span>Review requested by J. Doe &middot; +1 entity, ~3 attributes &middot; 2 assumptions</span></div><span class="pill" style="background:var(--amber)">Review</span><button class="btn">Open diff</button></div>
+      <div class="act"><span class="av" style="background:var(--purple)">AI</span><div class="t"><b>Claims 360 / Mapping v2</b><span>2 blocking questions assigned to you &middot; recommended defaults ready</span></div><span class="pill" style="background:var(--red)">Answer</span><button class="btn">Accept defaults</button></div>
+      <div class="act"><span class="av" style="background:var(--orange)">!</span><div class="t"><b>Lab Results / Contract v1</b><span>Stale: model changed after approval &middot; regenerate and re-approve</span></div><span class="pill" style="background:var(--orange)">Stale</span><button class="btn">Regenerate</button></div>
+    </div>
+    <div class="card"><h3>Recent activity <small>Today</small></h3><div class="tl">
+      <div>A. Rao approved Mapping v2 <small>Readmissions &middot; 11:02</small></div>
+      <div>Copilot proposal accepted: +DIM_FACILITY <small>J. Doe &middot; 10:14</small></div>
+      <div>Dry-run OK on dev <small>Claims 360 &middot; 09:40</small></div></div></div>
+  </div>
+
+  <div class="card">
+    <div class="tools">
+      <div class="views"><span class="on">All products</span><span>My products</span><span>Needs attention</span><span>Deployed</span><span>+ Save view</span></div>
+      <span style="flex:1"></span>
+      <input class="fi" placeholder="Filter by name, owner, platform...">
+      <span class="chip on">Databricks</span><span class="chip">Snowflake</span><span class="chip">Has blocking Q</span>
+      <button class="btn" onclick="dens()">Density</button><button class="btn">Columns</button><button class="btn">Export</button>
+    </div>
+    <div class="bulk" id="bulk"><b id="bc">0 selected</b><button class="btn">Assign owner</button><button class="btn">Export</button><button class="btn">Archive</button><span style="flex:1"></span><a style="cursor:pointer" onclick="clr()">Clear</a></div>
+    <table id="t">
+      <thead><tr><th style="width:30px"><input type="checkbox" id="all" onclick="allc(this)"></th><th>Name</th><th>Platform</th><th>Style</th><th>Stage progress (0-6)</th><th>State</th><th>Reuse</th><th>Classification</th><th>Questions</th><th>Owner</th><th>Updated</th><th></th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+    <div class="foot"><span>6 of 6 products</span><span>Rows per page 25 &nbsp; &lsaquo; 1 &rsaquo;</span></div>
+  </div>
+</main>
+</div>
+<div class="status"><span><span class="dot"></span>Connected: Databricks dev (read-only)</span><span>AI: Claude &middot; metadata only</span><span>Templates: healthcare-lifesciences v1.2</span><span style="margin-left:auto">Autosaved 10:14</span></div>
+
+<div class="drawer" id="dr"><div style="display:flex;justify-content:space-between"><h2 id="dn">Readmissions</h2><a style="cursor:pointer" onclick="dc()">Close</a></div>
+  <div style="color:var(--muted);margin-bottom:10px" id="ds">Databricks / Kimball</div>
+  <div class="row"><span>State</span><span id="dst"></span></div><div class="row"><span>Open questions</span><span id="dq"></span></div>
+  <div class="row"><span>Tables</span><span>2 reused, 1 extended, 3 new</span></div><div class="row"><span>Last approval</span><span>Mapping v2 by A. Rao</span></div><div class="row"><span>Deployments</span><span>dev dry-run OK</span></div>
+  <p style="margin:14px 0 6px;font-weight:600">Next action</p><button class="btn p">Open stage</button> <button class="btn">Engagement pack</button></div>
+
+<div class="pal" id="pal" onclick="pal(0)"><div class="b" onclick="event.stopPropagation()"><input placeholder="Type a command or search...  (> commands, @ users, # questions)">
+<ul><li>New product <small>Command</small></li><li>Open approval inbox <small>g i</small></li><li>Readmissions <small>Product</small></li><li>dw.dim_patient <small>Asset &middot; Databricks</small></li><li>Toggle dark mode <small>Command</small></li><li>Go to Template packs <small>Screen</small></li></ul></div></div>
+
+<script>
+const P=[["Readmissions","Databricks","Kimball","aaarddd","In review","var(--amber)","2R 1E 3N","PHI x4","2 blocking","JD","#1F3A5F","2h ago"],
+["Claims 360","Databricks","Kimball","aadd...","Draft","var(--blue)","1R 0E 5N","PHI x6","2 blocking","MK","#6B5BA8","1d ago"],
+["Lab Results","Databricks","Kimball","aaaaass","Stale","var(--orange)","3R 1E 2N","PHI x2","-","AR","#0E8F8A","3d ago"],
+["Patient 360","Snowflake","Data Vault","ad.....","Draft","var(--blue)","0R 0E 4N","PHI x9","1 open","JD","#1F3A5F","5d ago"],
+["Pharmacy Spend","Databricks","Kimball","aaaaaaa","Deployed","var(--green)","4R 2E 1N","PII x1","-","MK","#6B5BA8","2w ago"],
+["Provider Network","Databricks","3NF","aaaar..","In review","var(--amber)","1R 1E 2N","none","-","AR","#0E8F8A","2w ago"]];
+const cm={a:"a",r:"r",d:"d",s:"s",".":""};
+const tb=document.getElementById('tb');
+P.forEach((p,i)=>{const seg=[...p[3]].map(c=>'<i class="'+(cm[c])+'"></i>').join('');
+tb.insertAdjacentHTML('beforeend',`<tr class="r" onclick="dopen(${i})"><td onclick="event.stopPropagation()"><input type="checkbox" class="cb" onclick="selc()"></td>
+<td><a>${p[0]}</a></td><td>${p[1]}</td><td>${p[2]}</td><td><span class="seg">${seg}</span></td><td><span class="pill" style="background:${p[5]}">${p[4]}</span></td>
+<td>${p[6]}</td><td><span class="cls">${p[7]}</span></td><td style="color:${p[8].includes('block')?'var(--red)':'inherit'}">${p[8]}</td>
+<td><span class="av" style="background:${p[10]}">${p[9]}</span></td><td style="color:var(--muted)">${p[11]}</td><td>&#8942;</td></tr>`)});
+function selc(){const c=[...document.querySelectorAll('.cb')];let n=0;c.forEach(x=>{x.closest('tr').classList.toggle('sel',x.checked);if(x.checked)n++});
+document.getElementById('bulk').classList.toggle('show',n>0);document.getElementById('bc').textContent=n+' selected'}
+function allc(a){document.querySelectorAll('.cb').forEach(x=>x.checked=a.checked);selc()}
+function clr(){document.getElementById('all').checked=false;allc(document.getElementById('all'))}
+function dopen(i){const p=P[i];dn.textContent=p[0];ds.textContent=p[1]+' / '+p[2];dst.textContent=p[4];dq.textContent=p[8];document.getElementById('dr').classList.add('open')}
+function dc(){document.getElementById('dr').classList.remove('open')}
+function pal(o){document.getElementById('pal').classList.toggle('open',!!o);if(o)document.querySelector('.pal input').focus()}
+let d=0;function dens(){d=(d+1)%3;document.documentElement.style.setProperty('--row',['36px','28px','44px'][d])}
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='k'){e.preventDefault();pal(1)}if(e.key==='Escape'){pal(0);dc()}});
+</script>
+</body>
+</html>

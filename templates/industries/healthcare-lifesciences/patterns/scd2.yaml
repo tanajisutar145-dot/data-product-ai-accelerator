@@ -1,0 +1,8 @@
+id: scd2
+name: Slowly changing dimension type 2
+description: Keep history of attribute changes with validity dates and a current flag.
+applies_to: dimension
+adds_columns:
+  - { name: valid_from, type: timestamp, nullable: false, description: "Start of validity" }
+  - { name: valid_to, type: timestamp, nullable: true, description: "End of validity (null = current)" }
+  - { name: is_current, type: boolean, nullable: false, description: "Current version flag" }

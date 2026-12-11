@@ -1,0 +1,7 @@
+id: healthcare-lifesciences
+name: Healthcare and Life Sciences
+version: 1.0.0
+description: Reference models, patterns, glossary and defaults for healthcare data products.
+industry: healthcare
+extends: []
+standards: [OMOP, CDISC, FHIR]

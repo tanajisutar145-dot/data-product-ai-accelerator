@@ -1,0 +1,40 @@
+id: S14
+title: Template packs
+route: /templates
+req: [7, "7.1"]
+purpose: "Browse and manage configurable industry, pattern and workspace template packs (folders of YAML). Drop a folder to add a pack; reload without restart."
+roles: { view: [admin, architect, reviewer, approver], manage: [admin] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Templates  [Reload packs] [Validate all] [Open templates folder path]   |
+  +----------------------+--------------------------------------------------+
+  | Packs                | healthcare-lifesciences  v1.2   valid            |
+  |  Industry            |  Models: OMOP, CDISC, FHIR   Patterns: SCD2 ...  |
+  |   healthcare...  OK  |  Files: pack.yaml models/ patterns/ glossary...  |
+  |   retail (custom) !  |  Precedence: workspace > custom > built-in       |
+  |  Patterns            |  [Preview model] [Use in product] [Edit YAML]    |
+  |  Workspace (mine)    |  Validation: 0 errors, 1 warning                 |
+  +----------------------+--------------------------------------------------+
+regions:
+  - id: pack_list
+    type: tree
+    groups: [industry, patterns, workspace]
+    columns: [name, version, source_path, valid_badge, extends]
+  - id: pack_detail
+    type: tabs
+    tabs: [overview, models, patterns, glossary, classification, naming, questions, contract_defaults, files]
+  - { id: validation, type: results_panel, content: "Schema validation errors with file, line and message; invalid packs are listed but not used" }
+  - { id: yaml_editor, type: code_editor, language: yaml, role: [admin], behaviour: "Edits the file on disk; save triggers validate and reload" }
+actions:
+  - { id: reload, label: "Reload packs", role: [admin], effect: "Rescans template folders and refreshes the SQLite index without restart" }
+  - { id: validate_all, label: "Validate all" }
+  - { id: preview_model, label: "Preview model", effect: "Opens read-only diagram and grid" }
+  - { id: use_in_product, label: "Use in product", effect: "Choose product; as reference, extend, or apply pattern" }
+  - { id: save_approved_as_pack, label: "Save approved model as template", role: [admin, architect], effect: "Writes YAML into workspace folder" }
+  - { id: duplicate_pack, label: "Duplicate as custom pack", role: [admin], effect: "Copies a built-in pack to the custom folder with extends: set" }
+rules:
+  - "Files are the source of truth; the UI shows the on-disk path."
+  - "Built-in packs are read-only; to change one, duplicate it (extends)."
+states:
+  empty: "No packs found: show expected folder layout and a Download sample pack link."
+  invalid: "Red badge with first error; open details."

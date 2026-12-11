@@ -1,0 +1,7 @@
+dimension_prefix: dim_
+fact_prefix: fct_
+surrogate_key_suffix: _key
+case: snake_case
+audit_columns:
+  - { name: load_ts, type: timestamp, nullable: false, description: "Load timestamp (UTC)" }
+  - { name: source_system, type: string, nullable: false, description: "Source system name" }

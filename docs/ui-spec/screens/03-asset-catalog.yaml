@@ -1,0 +1,32 @@
+id: S03
+title: Asset catalog
+route: /catalog
+req: [6, 8]
+purpose: "Shared assets in the workspace: sources, profiles, existing target tables, approved models, templates. Search, link and see impact."
+roles: [admin, architect, reviewer, approver]
+wireframe: |
+  +-------------------------------------------------------------------+
+  | Search [ patient encounter           ]  Type [All v]  Source [v]  |
+  +----------------------+--------------------------------------------+
+  | Facets               | Asset            Type    Used by   Version |
+  |  Type                | RAW.ENCOUNTER    source  2 products  v4    |
+  |  Platform            | dw.dim_patient   target  1 product   v2    |
+  |  Classification      | Kimball-Health   model   -           v1    |
+  |  Used / unused       +--------------------------------------------+
+  |                      | Detail drawer: columns, profile, lineage,  |
+  |                      | products using it, versions, [Pin] [Refresh]|
+  +----------------------+--------------------------------------------+
+regions:
+  - { id: search, type: search_bar, behaviour: "Keyword plus embedding search; shows match reason." }
+  - { id: facets, type: filter_panel, facets: [type, platform, source_system, classification, used_by_product, last_refreshed] }
+  - { id: results, type: table, columns: [name, type, platform, classification_summary, used_by, version, refreshed] }
+  - id: detail_drawer
+    tabs: [Overview, Columns, Profile, Used by, Versions]
+actions:
+  - { id: refresh_inventory, label: "Refresh from connection", role: [admin, architect], api: "POST /workspaces/{id}/assets/refresh", effect: "Re-reads target or source metadata; shows what changed" }
+  - { id: pin_to_product, label: "Link to product", effect: "Pins this asset version to the chosen product (link, not copy)" }
+  - { id: upload_schema, label: "Upload schema export", effect: "Offline mode: CSV, JSON or DDL" }
+rules:
+  - "Changing an asset shows an impact list: products using it and stages that will be marked stale (req 8)."
+states:
+  empty: "No assets: prompt to add a connection (Admin) or upload a schema export."

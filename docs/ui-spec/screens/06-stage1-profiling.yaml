@@ -1,0 +1,41 @@
+id: S06
+title: "Stage 1: Source profiling"
+route: /products/{id}/profiling
+req: [4, "4 Stage 1", 10, 11]
+purpose: "Pick source connections, profile relevant tables deterministically, tag PHI/PII, and rank relevance per requirement entity."
+roles: { edit: [admin, architect], comment: [reviewer], approve: [approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Profiling  v1 [draft]  [Select sources] [Run profile] [Submit]          |
+  +----------------------+-------------------------------+------------------+
+  | Sources              | Table: ENCOUNTER   rows 1.2M  | Questions        |
+  |  v EHR_DB            |  Relevance: Encounter 0.94    |  ? Which is the  |
+  |    PATIENT  0.97     |  Columns  type null% distinct |    system of rec |
+  |    ENCOUNTER 0.94    |  mrn      str   0%  [PHI]     |    for Patient?  |
+  |  v CLAIMS_DB         |  dob      date  1%  [PHI]     |  ! Column x looks|
+  |  [ ] upload CSV      |  Keys / FK candidates, fresh. |    like an ID,PHI?|
+  +----------------------+-------------------------------+------------------+
+regions:
+  - id: source_tree
+    type: tree_with_checkboxes
+    content: "Connections > schemas > tables with relevance score per requirement entity; filter by relevance and classification."
+  - id: profile_detail
+    type: tabs
+    tabs:
+      - { id: columns, content: "Name, type, null %, distinct %, min/max, patterns, classification chip, AI rationale" }
+      - { id: keys, content: "Candidate keys, FK candidates with evidence" }
+      - { id: freshness, content: "Last updated, volume trend" }
+      - { id: relevance, content: "Which requirement entities this table supports, confidence, rationale" }
+  - { id: questions, component: QuestionsPanel }
+actions:
+  - { id: choose_connection, label: "Select sources", effect: "Choose live read-only connections or upload offline schema/sample files" }
+  - { id: run_profile, label: "Run profile", api: "POST /products/{id}/profile", effect: "Job with per-table progress; sampling and pushdown for large tables" }
+  - { id: set_classification, label: "Change classification", effect: "Override PHI/PII tag; logged in audit and flows to model and contract" }
+  - { id: mark_system_of_record, label: "Mark system of record", effect: "Answers a question and ranks that source higher" }
+  - { id: export, component: ExportMenu, formats: [json, xlsx] }
+states:
+  no_connection: "Prompt to Admin to add a connection, or upload offline files."
+  profile_failed_table: "Per-table error row with retry; other tables continue."
+rules:
+  - "Read-only connections only; the UI shows a read-only badge."
+  - "LLM receives metadata and aggregates only unless Admin enabled masked samples; the badge 'AI sees: metadata only' is always visible."

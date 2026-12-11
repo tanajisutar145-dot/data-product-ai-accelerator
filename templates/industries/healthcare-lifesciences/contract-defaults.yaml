@@ -1,0 +1,5 @@
+domain: healthcare
+tags: [phi, hipaa]
+sla: { freshness: "P1D", availability: "99.5%" }
+terms: { usage: "Internal analytics only. No re-identification.", retention: "P7Y" }
+owner_role: "Data owner (Quality and Analytics)"

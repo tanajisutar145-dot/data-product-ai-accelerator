@@ -1,0 +1,137 @@
+# ProductForge UI specification: foundations
+# Shared by every screen. Edit here once; screens reference these ids.
+# Source requirements: product-design.md (section numbers in `req`).
+
+app:
+  name: ProductForge
+  type: single-page web app (React + TypeScript), served by the FastAPI backend
+  req: [11, 14]
+  demo_mode_banner: "Demo data: synthetic healthcare dataset. No real patient data."   # shown when start.ps1 --demo is used
+
+# ---------------------------------------------------------------- shell
+shell:
+  top_bar:
+    left: [logo, workspace_switcher]
+    center: [global_search]            # keyword + embedding search over assets and products (req 8)
+    right: [approval_inbox_badge, jobs_indicator, user_menu]
+  left_nav:
+    - { id: home,       label: "Products",        route: "/",                        roles: [admin, architect, reviewer, approver] }
+    - { id: catalog,    label: "Asset catalog",   route: "/catalog",                 roles: [admin, architect, reviewer, approver] }
+    - { id: templates,  label: "Templates",       route: "/templates",               roles: [admin, architect, reviewer, approver] }
+    - { id: inbox,      label: "Approval inbox",  route: "/inbox",                   roles: [admin, architect, reviewer, approver] }
+    - { id: audit,      label: "Audit log",       route: "/audit",                   roles: [admin, approver] }
+    - { id: admin,      label: "Admin",           route: "/admin",                   roles: [admin] }
+  product_nav:                          # appears inside a data product
+    stepper: [overview, intake, profiling, mapping, model, physical, build, contract, pack]
+    note: "Stages unlock in order. A locked stage shows a lock icon and the reason (previous stage not approved)."
+
+# ---------------------------------------------------------------- roles
+roles:
+  admin:     "Users, connections, environments, LLM provider, templates, thresholds"
+  architect: "Create products, upload requirements, run AI drafts, edit artifacts, use copilot, answer questions"
+  reviewer:  "Read, comment, request changes, answer questions assigned to them"
+  approver:  "Approve gates, enable deploy per environment, lock versions"
+separation_of_duties:
+  setting: workspace.settings.separation_of_duties
+  rule: "When on, the approver of a version cannot be one of its editors. Approve button is disabled with an explanation."
+
+permissions:                             # E=edit, R=read, C=comment, A=approve
+  intake:      { admin: E, architect: E, reviewer: C, approver: A }
+  profiling:   { admin: E, architect: E, reviewer: C, approver: A }
+  mapping:     { admin: E, architect: E, reviewer: C, approver: A }
+  model:       { admin: E, architect: E, reviewer: C, approver: A }
+  physical:    { admin: E, architect: E, reviewer: C, approver: A }
+  build:       { admin: E, architect: E, reviewer: C, approver: "A + enable environments" }
+  contract:    { admin: E, architect: E, reviewer: C, approver: A }
+
+# ---------------------------------------------------------------- global behaviours
+artifact_states:                         # req 9
+  draft:      { color: grey,   meaning: "AI generated, not yet edited" }
+  edited:     { color: blue,   meaning: "Changed by a person" }
+  in_review:  { color: amber,  meaning: "Submitted; editing disabled except by request-changes" }
+  approved:   { color: green,  meaning: "Approved version; downstream stage unlocked" }
+  locked:     { color: dark,   meaning: "Immutable; new work creates a new version" }
+  stale:      { color: orange, meaning: "Upstream changed after approval; regenerate and re-approve" }
+
+global_rules:
+  - "Every edit creates a new draft version; version history is always reachable from the artifact header."
+  - "Submit for approval is disabled while blocking questions are open; tooltip lists them."
+  - "Assumed and deferred questions are listed in the approval summary dialog."
+  - "If an upstream artifact changes after approval, downstream stages show a Stale banner with a Regenerate action (req 4)."
+  - "Long operations (profile, generate, deploy) run as jobs with progress in the jobs indicator and a toast on completion."
+  - "Destructive or deploy actions always use a confirm dialog that restates the target environment and object count."
+  - "AI never approves a gate and never deploys. Copilot output is always a proposal with Accept / Reject / Edit."
+  - "Names of PHI/PII columns are shown with a classification chip; sample values are masked unless Admin enabled sample values."
+
+# ---------------------------------------------------------------- shared components
+components:
+  StageStepper:
+    purpose: "Shows 9 steps with state per stage (locked, in progress, in review, approved, stale)."
+  ArtifactHeader:
+    purpose: "Title, version selector, state badge, last edited by, Submit / Approve / Request changes buttons, Export menu."
+    props: [artifact_id, version, state]
+  QuestionsPanel:                        # req 4 (clarification loop), 14
+    purpose: "AI's open questions for the current stage, beside the artifact."
+    fields_per_question: [target_element_link, question, why_it_matters, type, options, recommended_default_with_confidence, severity_badge, asked_of, status]
+    actions: [answer, accept_default, assume_and_note, assign_to, defer, withdraw]
+    filters: [status, severity, assigned_to_me]
+    group_by: severity            # blocking first
+    footer: "Mode switch: Ask / Assume and note (per stage)"
+    api: ["GET /products/{id}/questions?stage=&status=", "POST /questions/{id}/answer", "POST /questions/{id}/assume", "POST /questions/{id}/assign"]
+    empty_state: "No open questions. The AI found no gaps for this stage."
+  CopilotPanel:                          # req 10
+    purpose: "Chat that proposes canonical-model patches."
+    behaviour: ["Shows proposal as a diff with Accept, Reject, Edit", "Validates proposals (e.g. no orphan FKs) before enabling Accept", "May ask a clarifying question inline when a request is ambiguous"]
+    api: ["POST .../model/copilot"]
+  CommentThread:                         # req 9
+    purpose: "Comments on the artifact or a specific element (entity, attribute, mapping row)."
+    actions: [add, reply, resolve, reopen]
+  DiffViewer:
+    purpose: "Compare a version with the last approved one; structural diff for model and mapping, text diff for DDL, YAML and contract."
+  ReuseBadge:                            # req 6
+    values: { reuse: green, extend: amber, create: blue }
+    shows: "coverage score on hover, with signal breakdown"
+  ClassificationChip:
+    values: [PHI, PII, none, unclassified]
+  ConfidenceMeter:
+    purpose: "AI confidence 0 to 100 with rationale popover."
+  CitationLink:
+    purpose: "Link from an extracted requirement item to its source paragraph in the uploaded document."
+  JobProgress:
+    purpose: "Progress, log tail, cancel."
+  ExportMenu:
+    formats: [plantuml, mermaid, dbml, sql, xmi, xlsx, docx, ddl, odcs, yaml, json]
+    api: "GET /artifacts/{id}/export?format="
+  AssumptionBanner:
+    purpose: "Lists items drafted on an assumption; button to confirm each."
+  StaleBanner:
+    purpose: "Upstream changed; shows what changed and a Regenerate button."
+  TemplateBrowser:                       # req 7
+    purpose: "Browse template packs; Use as reference, Extend, Apply pattern."
+
+# ---------------------------------------------------------------- design tokens
+design_tokens:
+  colors:
+    navy: "#1F3A5F"
+    teal: "#0E8F8A"
+    orange: "#E8833A"
+    green: "#3C9D5D"
+    purple: "#6B5BA8"
+    red: "#C8473F"
+    surface: "#EEF3F8"
+    text: "#22303F"
+    muted: "#8A97A6"
+  stage_colors: { intake: teal, profiling: teal, mapping: teal, model: navy, physical: navy, build: orange, contract: purple }
+  typography: { family: "Segoe UI, system-ui, sans-serif", mono: "Cascadia Mono, Consolas, monospace", base_px: 14 }
+  spacing_px: [4, 8, 12, 16, 24, 32]
+  radius_px: 6
+
+# ---------------------------------------------------------------- quality bar
+accessibility:
+  - "WCAG 2.1 AA contrast; state is never conveyed by colour alone (icon and label too)."
+  - "All actions reachable by keyboard; visible focus ring; diagram canvas has a table-grid alternative."
+responsive:
+  - "Designed for desktop 1366 px and wider; three-pane stage view collapses to tabs below 1100 px."
+empty_loading_error:
+  - "Every list and panel defines an empty state with the next action."
+  - "Errors show cause and a retry; job errors link to the log."

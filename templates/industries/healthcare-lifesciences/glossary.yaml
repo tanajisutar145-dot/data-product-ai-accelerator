@@ -1,0 +1,10 @@
+# Business entities and the words that signal them in requirement text and source names.
+entities:
+  patient:    { synonyms: [patient, member, beneficiary, person, mrn], description: "A person receiving care" }
+  encounter:  { synonyms: [encounter, visit, admission, admit, stay, discharge, inpatient, readmission, readmissions], description: "A single episode of care" }
+  facility:   { synonyms: [facility, hospital, clinic, site, location], description: "A care delivery location" }
+  provider:   { synonyms: [provider, physician, clinician, doctor, attending, npi], description: "A clinician" }
+  diagnosis:  { synonyms: [diagnosis, diagnoses, icd, icd-10, condition, dx], description: "A coded diagnosis on an encounter" }
+  claim:      { synonyms: [claim, billing, billed], description: "A billed claim" }
+  payer:      { synonyms: [payer, insurer, plan], description: "Insurer paying the claim" }
+  lab_result: { synonyms: [lab, laboratory, loinc, test result], description: "A laboratory result" }

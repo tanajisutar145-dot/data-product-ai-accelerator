@@ -1,0 +1,23 @@
+id: S13
+title: Diff and version history
+route: /artifacts/{id}/diff?from=&to=
+req: [9, 14]
+purpose: "Compare any version with the last approved version (or any other), structurally and as text."
+roles: [admin, architect, reviewer, approver]
+wireframe: |
+  +-------------------------------------------------------------------+
+  | Model: compare [v2 approved v]  with  [v3 edited v]               |
+  +-------------------------------------------------------------------+
+  | Summary: +1 entity  ~3 attributes  -0 relationships               |
+  | + DIM_FACILITY (new)                                              |
+  | ~ FCT_ENCOUNTER.facility_key added  (by copilot, accepted by JD)  |
+  | [Structural] [Text]                                               |
+  +-------------------------------------------------------------------+
+regions:
+  - { id: version_pickers, fields: [from_version, to_version], default: "from = last approved, to = current" }
+  - { id: summary, type: counts }
+  - { id: structural_diff, applies_to: [model, mapping, contract], content: "Added, changed, removed elements; shows who or what made each change (person, copilot, regenerate)" }
+  - { id: text_diff, applies_to: [ddl, yaml, contract], content: "Side-by-side text diff" }
+actions:
+  - { id: restore, label: "Restore this version as new draft", role: [admin, architect] }
+  - { id: comment_on_change, label: "Comment", component: CommentThread }

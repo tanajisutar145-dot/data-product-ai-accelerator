@@ -436,6 +436,8 @@ Each platform implements the same interface: type mapping, DDL generation, namin
 
 ![UI sketch](docs/img/08_ui_sketch.png)
 
+The full, editable screen-by-screen specification is in [docs/ui-spec](docs/ui-spec/README.md) (YAML per screen, kept in Git).
+
 - **Home:** products, stage progress, items awaiting review.
 - **Stage view:** templates or sources left, artifact centre, copilot and comments right.
 - **Diff view:** compare any change with the last approved version.

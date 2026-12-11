@@ -1,0 +1,34 @@
+id: S12
+title: Approval inbox
+route: /inbox
+req: [9, 14, "4 clarification routing"]
+purpose: "One place for everything waiting on me: artifacts to review or approve, questions routed to me, environment-enable requests."
+roles: [admin, architect, reviewer, approver]
+wireframe: |
+  +-------------------------------------------------------------------+
+  | Inbox  [Reviews 2] [Approvals 1] [Questions 3] [Environments 1]   |
+  +-------------------------------------------------------------------+
+  | Readmissions / Model v3   submitted by J. Doe   2h ago            |
+  |  Changes: +1 entity, ~3 attributes   Open assumptions: 2          |
+  |  [Open diff] [Comment] [Approve] [Request changes]                |
+  +-------------------------------------------------------------------+
+regions:
+  - id: tabs
+    tabs: [reviews, approvals, questions, environments]
+  - { id: list, type: card_list, card: [product, artifact, version, submitter, age, change_summary, open_assumptions, deferred_questions] }
+  - { id: question_card, content: "A question routed to me (e.g. client SME) with reason, recommended default, and answer controls; no need to open the product" }
+actions:
+  - { id: open_diff, component: DiffViewer }
+  - id: approve
+    label: "Approve"
+    role: [approver]
+    dialog: "Approval summary: change summary, assumed and deferred questions, reason (required), content hash shown; confirm"
+    api: "POST /artifacts/{id}/approve"
+    disabled_when: "separation of duties on and I edited this version; or blocking questions open"
+  - { id: request_changes, label: "Request changes", role: [reviewer, approver], api: "POST /artifacts/{id}/request-changes", requires: "comment" }
+  - { id: answer_question, label: "Answer", api: "POST /questions/{id}/answer" }
+rules:
+  - "Approval records user, time, version, reason and content hash (req 9)."
+  - "Phase 3: approval dialog adds a Part 11 style e-signature step."
+states:
+  empty: "Nothing waiting for you."

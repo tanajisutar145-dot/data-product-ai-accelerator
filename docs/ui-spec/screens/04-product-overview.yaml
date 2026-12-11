@@ -1,0 +1,28 @@
+id: S04
+title: Data product overview
+route: /products/{id}
+req: [4, 9, 14]
+purpose: "One page that shows where a product stands: stage progress, open questions, stale items, deployments."
+roles: [admin, architect, reviewer, approver]
+wireframe: |
+  +-------------------------------------------------------------------+
+  | Readmissions  [Databricks] [Kimball]   Template: Healthcare       |
+  | (0 Intake)-(1 Profile)-(2 Mapping)-(3 Model)-(4 Physical)-(5 Build)-(6 Contract)
+  |  approved   approved    approved    in review   locked     locked    locked
+  +-------------------------------------------------------------------+
+  | Open questions: 2 blocking, 3 non-blocking   [Go to questions]    |
+  | Assumptions awaiting confirmation: 4                              |
+  | Stale: none                                                       |
+  | Deployments: dev dry-run OK (2026-12-09)                          |
+  | Activity feed ...                                                 |
+  +-------------------------------------------------------------------+
+regions:
+  - { id: stepper, component: StageStepper }
+  - { id: health, type: summary_cards, cards: [open_questions, assumptions, stale_stages, last_deployment, reuse_summary] }
+  - { id: activity, type: feed, content: "Edits, comments, approvals, jobs (from audit log filtered to this product)" }
+  - { id: settings, type: drawer, fields: [name, description, platform, model_style, template_pack, linked_assets] }
+actions:
+  - { id: open_stage, label: "Open stage", effect: "Navigates to S05-S11" }
+  - { id: engagement_pack, label: "Engagement pack", effect: "Navigates to S16" }
+states:
+  stale: "Orange banner listing which upstream change made which stage stale."

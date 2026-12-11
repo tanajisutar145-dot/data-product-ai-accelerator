@@ -1,0 +1,30 @@
+id: S16
+title: Audit log and engagement pack
+routes: ["/audit", "/products/{id}/pack"]
+req: [9, 15, 17]
+purpose: "Audit log: append-only record of edits, approvals, deployments, AI calls and question answers. Engagement pack: one-click bundle of approved artifacts."
+roles: { audit: [admin, approver], pack: [admin, architect, approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Audit  Product [all v] Actor [all v] Action [all v] Date [range]  [CSV] |
+  +-------------------------------------------------------------------------+
+  | 2026-12-09 10:14  J. Doe     copilot.accept   Model v3  +DIM_FACILITY   |
+  | 2026-12-09 11:02  A. Rao     approve          Mapping v2  hash 9f3a...   |
+  +-------------------------------------------------------------------------+
+  | Pack: Readmissions   [x] Requirement [x] Mapping [x] Model [x] DDL      |
+  |       [x] Contract [x] Questions and answers  [x] Audit extract         |
+  |       [Build pack (zip)]                                                |
+  +-------------------------------------------------------------------------+
+regions:
+  - id: audit_table
+    type: table
+    columns: [at, actor, action, object, detail]
+    filters: [product, actor, action, date_range, ai_calls_only]
+    note: "Read-only; no edit or delete controls exist."
+  - id: pack_builder
+    type: checklist
+    items: [requirement_spec, profile_report, dataset_mapping, data_model_and_diagrams, ddl_and_rollback, data_contract, question_and_answer_log, approvals_with_hashes, audit_extract]
+    note: "Only approved or locked versions are included; unapproved items are listed as excluded."
+actions:
+  - { id: export_audit, label: "Export CSV", role: [admin, approver] }
+  - { id: build_pack, label: "Build engagement pack", api: "GET /products/{id}/engagement-pack", output: zip }

@@ -1,0 +1,39 @@
+id: S05
+title: "Stage 0: Intake"
+route: /products/{id}/intake
+req: [4, "4 Stage 0"]
+purpose: "Upload the requirement document; AI extracts a structured spec; AI asks back about every gap before the spec is baselined."
+roles: { edit: [admin, architect], comment: [reviewer], approve: [approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Intake   v2 [draft]   [Upload doc] [Extract] [Submit]  [Export v]       |
+  +----------------------+-------------------------------+------------------+
+  | Document             | Structured requirement spec   | Questions (5)    |
+  |  readmissions.docx   |  Purpose  [............] [cit] |  ! Grain? [ ]    |
+  |  (paragraph view,    |  Entities [Patient][Encounter]|    default: per  |
+  |   highlights linked  |  KPIs     [30d readmit rate]  |    encounter     |
+  |   to spec items)     |  Grain    [??? ]  <- blocking |  [Answer][Assume]|
+  |                      |  Consumers / Latency / Reten. |  ? Net or gross  |
+  |                      |  Sensitivity  Assumptions     |  Copilot  Comment|
+  +----------------------+-------------------------------+------------------+
+regions:
+  - { id: document_viewer, type: document_pane, content: "Parsed paragraphs; clicking a spec item scrolls and highlights the source paragraph (CitationLink)." }
+  - id: spec_form
+    type: structured_form
+    sections: [purpose, entities, kpis, grain, consumers, refresh_latency, retention, sensitivity, assumptions]
+    behaviour: "Every field shows source citation and confidence; inline edit; empty required field shows a gap marker and creates a question."
+  - { id: questions, component: QuestionsPanel }
+  - { id: assumptions, component: AssumptionBanner }
+  - { id: comments, component: CommentThread }
+actions:
+  - { id: upload, label: "Upload requirement", role: [admin, architect], accepts: [".docx", ".pdf", ".txt", ".md"], api: "POST /products/{id}/requirement" }
+  - { id: guided_form, label: "Use guided form instead", effect: "Opens the form without an uploaded document" }
+  - { id: extract, label: "Extract / re-extract", api: "POST /products/{id}/requirement/extract", effect: "Job; runs gap check first, then drafts; keeps human edits and answered questions" }
+  - { id: submit, label: "Submit for approval", disabled_when: "blocking questions open", api: "POST /artifacts/{id}/submit" }
+states:
+  empty: "Upload area with accepted types and a sample requirement for demo."
+  extracting: "JobProgress with phases: parse, gap check, draft."
+  parse_error: "Scanned PDF without text: suggests OCR or guided form."
+rules:
+  - "Each spec item links to a source paragraph (req 4 Stage 0)."
+  - "Re-extraction never overwrites a field a person edited; shows a diff instead."

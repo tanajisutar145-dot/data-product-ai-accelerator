@@ -1,0 +1,45 @@
+id: S08
+title: "Stage 3: Data model"
+route: /products/{id}/model
+req: [5, 7, "4 Stage 3", 10]
+purpose: "Draft, edit and review the data model (Kimball in MVP; DV2, medallion, 3NF later). Every edit changes the canonical model; diagrams and exports are views."
+roles: { edit: [admin, architect], comment: [reviewer], approve: [approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Model v3 [edited] [Generate] [Apply pattern] [Diff] [Export v] [Submit] |
+  +------------+-----------------------------------+-----------------------+
+  | Templates  | [Diagram] [PlantUML] [DBML] [Grid]| Copilot               |
+  |  Healthcare|    +-------+      +--------+      |  > Add DIM_FACILITY   |
+  |   OMOP     |    | DIM_P |<-----| FCT_ENC|      |  Proposed:            |
+  |   CDISC    |    +-------+      +--------+      |   +DIM_FACILITY        |
+  |  Patterns  |  Reuse: 2 reused, 1 extended, 3 new|   +facility_key       |
+  |   SCD2     |                                   |  [Accept][Reject][Diff]|
+  | Use as ref |  Inspector: attribute props       | Questions (2) Comments|
+  +------------+-----------------------------------+-----------------------+
+regions:
+  - id: template_browser
+    component: TemplateBrowser
+    behaviour: "Search packs, preview a model, then Use as reference (side by side), Extend (copy into product), or Apply pattern (e.g. SCD2, audit columns)."
+  - id: editor
+    type: tabbed_editor
+    tabs:
+      - { id: diagram, content: "Canvas for UML class / ER; drag entities, draw relationships; auto-layout; layer filter", alt: "Grid tab is the accessible alternative" }
+      - { id: plantuml, content: "Text editor, live render" }
+      - { id: dbml, content: "Text editor, live render" }
+      - { id: grid, content: "Entities and attributes table: name, logical type, nullability, key role, classification, description, source reference" }
+  - id: inspector
+    type: side_panel
+    content: "Selected entity or attribute: all canonical fields, ReuseBadge, source references, pattern applications, comments."
+  - { id: copilot, component: CopilotPanel }
+  - { id: questions, component: QuestionsPanel }
+actions:
+  - { id: generate, label: "Generate model", api: "POST .../model/generate", effect: "Applies template patterns and naming rules; keeps human edits" }
+  - { id: edit, label: "Edit", api: "PATCH .../model", effect: "Any edit in any tab updates the canonical model and all other tabs" }
+  - { id: apply_pattern, label: "Apply pattern", effect: "Dialog with pattern parameters (e.g. SCD2 columns)" }
+  - { id: diff, component: DiffViewer }
+  - { id: export, component: ExportMenu, formats: [plantuml, mermaid, dbml, sql, xmi, xlsx, docx] }
+  - { id: save_as_template, label: "Save approved model as template", role: [admin, architect], effect: "Writes a YAML file into the workspace template folder (req 7.1)" }
+rules:
+  - "Edits that break validation (orphan FK, duplicate name, missing key) show inline errors and block Submit."
+  - "Entity cards show layer, type (fact, dimension, hub, link, satellite, table) and grain."
+  - "Rendering failure for a diagram falls back to Grid and shows the error."

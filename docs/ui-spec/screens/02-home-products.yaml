@@ -1,0 +1,37 @@
+id: S02
+title: Workspace home (data products)
+route: /
+req: [8, 14]
+purpose: "Entry point: all data products in the workspace, stage progress, and items awaiting me."
+roles: [admin, architect, reviewer, approver]
+wireframe: |
+  +-------------------------------------------------------------------+
+  | Workspace: Acme Health      [search...]            [Inbox 3] [JD] |
+  +--------+----------------------------------------------------------+
+  | Products| Awaiting my action                                       |
+  | Catalog | [Model v3 - Readmissions: review]  [Q: 2 blocking]       |
+  | Templ.  |----------------------------------------------------------|
+  | Inbox   | Data products                        [+ New product]     |
+  | Audit   | Name           Platform  Style  Progress        State    |
+  | Admin   | Readmissions   Databricks Kimball [##### ..]    In review|
+  |         | Claims 360     Databricks Kimball [## .....]    Draft    |
+  +--------+----------------------------------------------------------+
+regions:
+  - id: awaiting
+    type: card_list
+    content: "Items needing me: artifacts to review or approve, questions assigned to me, stale stages, failed jobs."
+  - id: products
+    type: table
+    columns: [name, target_platform, model_style, stage_progress_bar, current_state, owner, updated]
+    sort: [updated, name]
+    filter: [state, platform, owner]
+actions:
+  - { id: new_product, label: "New product", role: [admin, architect], opens: "New product dialog", api: "POST /workspaces/{id}/products" }
+  - { id: open_product, label: "Open", effect: "Navigates to S04" }
+dialogs:
+  new_product:
+    fields: [name, description, target_platform, model_style, template_pack, requirement_file_optional]
+    defaults: "Platform and style from workspace settings; template pack suggested from workspace domain."
+states:
+  empty: "No products yet: large 'Create your first data product' call to action; in demo mode, 'Open demo product'."
+  loading: "Skeleton rows."

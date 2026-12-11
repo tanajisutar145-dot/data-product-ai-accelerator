@@ -1,0 +1,7 @@
+id: audit-columns
+name: Audit columns
+description: Standard load metadata on every table.
+applies_to: all
+adds_columns:
+  - { name: load_ts, type: timestamp, nullable: false, description: "Load timestamp (UTC)" }
+  - { name: source_system, type: string, nullable: false, description: "Source system name" }

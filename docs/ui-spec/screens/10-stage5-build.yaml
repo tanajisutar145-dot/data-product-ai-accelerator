@@ -1,0 +1,42 @@
+id: S10
+title: "Stage 5: Build (push to data platform)"
+route: /products/{id}/build
+req: ["4 Stage 5", 15]
+purpose: "Dry-run against the target, review the diff, then deploy to an environment the Approver has enabled."
+roles: { edit: [admin, architect], comment: [reviewer], approve: ["approver (enable environments)"] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Build   Environment: [dev v]  Mode: (o) Dry-run ( ) Deploy              |
+  +-------------------------------------------------------------------------+
+  | Env      Enabled by       Last run          Status                      |
+  | dev      A. Rao 12-09     dry-run OK        [Run dry-run] [Deploy]      |
+  | test     (not enabled)                      [Request enable]            |
+  | prod     (not enabled)                      [Request enable]            |
+  +-------------------------------------------------------------------------+
+  | Diff vs target: +2 tables, ~1 table altered, 0 dropped                  |
+  | Execution log / verification results / [Rollback script] [Rollback ref] |
+  +-------------------------------------------------------------------------+
+regions:
+  - id: environments
+    type: table
+    columns: [environment, enabled_by, enabled_at, last_run, status]
+    note: "Approver enables each environment explicitly; dry-run is always allowed."
+  - { id: plan_diff, type: diff_summary, content: "Objects to create, alter, unchanged; drops are never generated." }
+  - { id: run_panel, component: JobProgress, content: "Execution in dependency order with per-object status" }
+  - { id: results, type: tabs, tabs: [deployment_log, objects_changed, verification, rollback] }
+actions:
+  - { id: dry_run, label: "Run dry-run", default: true, api: "POST .../deploy?env=&mode=dry-run" }
+  - id: deploy
+    label: "Deploy"
+    role: [admin, architect]
+    enabled_when: "environment enabled by Approver AND physical model approved AND dry-run passed on this version"
+    confirm: "Dialog restates environment, object counts, and rollback reference; requires typing the environment name for test and prod."
+    api: "POST .../deploy?env=&mode=deploy"
+  - { id: enable_environment, label: "Enable environment", role: [approver], effect: "Records approver, time and reason in audit log" }
+  - { id: request_enable, label: "Request enable", role: [architect], effect: "Creates an approval inbox item" }
+  - { id: rollback, label: "Run rollback script", confirm: true }
+states:
+  failed: "Failure shows failing object, error, and what was already applied, with link to the rollback script."
+rules:
+  - "Credentials come from env vars or the client vault; never entered or shown in the UI."
+  - "Deploy is disabled with an explanatory tooltip until every condition in enabled_when is met."

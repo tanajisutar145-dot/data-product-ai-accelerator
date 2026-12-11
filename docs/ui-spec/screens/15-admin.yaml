@@ -1,0 +1,47 @@
+id: S15
+title: Admin
+route: /admin
+req: [3, 6, 10, 11, 15, 16]
+purpose: "Workspace configuration: users and roles, connections, environments, AI provider and privacy policy, thresholds, workspace settings."
+roles: [admin]
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Admin   [Users] [Connections] [Environments] [AI] [Workspace]           |
+  +-------------------------------------------------------------------------+
+  | AI provider: (o) Claude API ( ) Azure OpenAI ( ) Ollama (local)         |
+  | Endpoint / model [..........]   Secret ref: env:ANTHROPIC_API_KEY       |
+  | Privacy: [x] Metadata only  [ ] Send masked samples  [x] Log prompts    |
+  | [Test connection]                                          [Save]       |
+  +-------------------------------------------------------------------------+
+tabs:
+  users:
+    content: "Table of users, role per workspace, active flag."
+    fields: [username, display_name, role, active]
+    actions: [add_user, reset_password, deactivate, change_role]
+  connections:
+    content: "Source and target connections."
+    fields: [name, kind, platform, config_ref, read_only, status]
+    kinds: [databricks_sql, postgres, sql_server, csv_parquet_upload, snowflake, fabric_synapse, bigquery, redshift]
+    notes: ["Secrets are references (env var name or vault path); the UI never shows or stores secret values.", "Read-only is mandatory for sources.", "Test connection shows what it could read."]
+    actions: [add, edit, test, disable, delete]
+  environments:
+    content: "dev, test, prod targets mapped to target connections; who can enable each."
+    fields: [name, connection, requires_approver, enabled]
+  ai:
+    content: "Provider, model, endpoint, secret reference, privacy policy."
+    fields: [provider, model, endpoint, secret_ref, metadata_only, sample_values, prompt_logging]
+    actions: [test_connection]
+    notes: "One provider per engagement. Switching provider is logged."
+  workspace:
+    content: "Workspace settings."
+    fields:
+      - { id: separation_of_duties, type: toggle }
+      - { id: reuse_threshold, type: number, default: 90 }
+      - { id: extend_threshold, type: number, default: 40 }
+      - { id: default_platform, type: select }
+      - { id: default_model_style, type: select }
+      - { id: template_folders, type: path_list }
+      - { id: question_mode_default, type: select, options: [ask, assume_and_note] }
+      - { id: demo_mode, type: read_only_flag }
+rules:
+  - "All changes here are written to the audit log."

@@ -1,0 +1,9 @@
+id: omop-lite
+name: OMOP-lite reference
+description: A small subset of OMOP CDM concepts (person, visit, care site, provider, condition) for reference.
+entities:
+  - { name: person, type: dimension, attributes: [person_id, gender, birth_datetime, race, ethnicity] }
+  - { name: visit_occurrence, type: fact, attributes: [visit_occurrence_id, person_id, visit_start_date, visit_end_date, care_site_id, provider_id] }
+  - { name: care_site, type: dimension, attributes: [care_site_id, care_site_name, place_of_service] }
+  - { name: provider, type: dimension, attributes: [provider_id, provider_name, specialty, npi] }
+  - { name: condition_occurrence, type: fact, attributes: [condition_occurrence_id, person_id, condition_concept_id, condition_start_date] }

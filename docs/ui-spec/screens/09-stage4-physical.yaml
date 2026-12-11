@@ -1,0 +1,31 @@
+id: S09
+title: "Stage 4: Physical data model (DDL)"
+route: /products/{id}/physical
+req: ["4 Stage 4", 11]
+purpose: "Generate and review platform-specific DDL from the approved model, plus ALTER statements for extended tables."
+roles: { edit: [admin, architect], comment: [reviewer], approve: [approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Physical v1 [draft]  Platform: Databricks  [Generate] [Submit] [Export]|
+  +--------------------+----------------------------------+-----------------+
+  | Objects            | CREATE TABLE dw.dim_facility (   | Settings        |
+  |  CREATE dim_facility|   facility_key BIGINT ...       |  Catalog/schema |
+  |  ALTER  fct_enc    |   ...                            |  Partition      |
+  |  (reuse) dim_pat   | -- tags: PHI on mrn              |  Naming prefix  |
+  |                    | [Deployment manifest][Rollback]  |  Audit columns  |
+  +--------------------+----------------------------------+-----------------+
+regions:
+  - { id: object_list, type: list, content: "Each object with action badge CREATE, ALTER (from Extend), REUSE (no DDL); dependency order shown." }
+  - { id: ddl_editor, type: code_editor, language: sql, behaviour: "Syntax highlight, read-only by default; Edit toggle for manual overrides, which are flagged as overrides and diffed against generated output" }
+  - id: settings_panel
+    fields: [catalog, schema, partitioning, clustering, naming_prefix, mandatory_audit_columns, comment_and_tag_options]
+  - { id: manifest, type: tabs, tabs: [deployment_manifest, rollback_script, type_mapping_report] }
+  - { id: questions, component: QuestionsPanel }
+actions:
+  - { id: generate, label: "Generate DDL", api: "POST .../ddl/generate" }
+  - { id: switch_platform, label: "Change target platform", effect: "Regenerates DDL with the matching adapter; model unchanged" }
+  - { id: export, component: ExportMenu, formats: [ddl, sql] }
+rules:
+  - "PHI tags appear as column tags or comments where the platform supports them."
+  - "Existing tables are never dropped or recreated; Extend produces ALTER only."
+  - "Manual overrides of generated DDL are highlighted and must be explained in a comment."

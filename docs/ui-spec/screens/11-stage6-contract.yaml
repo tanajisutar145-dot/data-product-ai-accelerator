@@ -1,0 +1,33 @@
+id: S11
+title: "Stage 6: Data contract"
+route: /products/{id}/contract
+req: ["4 Stage 6", 5, "Appendix C"]
+purpose: "Draft, edit, validate and publish the data contract from the canonical model. Open format YAML (ODCS; Data Contract Specification pending decision)."
+roles: { edit: [admin, architect], comment: [reviewer], approve: [approver] }
+wireframe: |
+  +-------------------------------------------------------------------------+
+  | Contract v1 [draft]  Format: [ODCS v] [Generate] [Validate] [Publish]   |
+  +--------------------+----------------------------------+-----------------+
+  | Sections           | apiVersion: v3.0.0               | Lint results    |
+  |  Fundamentals      | kind: DataContract               |  OK  schema     |
+  |  Schema            | info: ...                        |  !  owner empty |
+  |  SLA / freshness   | schema: ...                      | Questions (2)   |
+  |  Ownership         |                                  |  ! Owner?       |
+  |  Terms / consumers |  [Form | YAML]                   |  ? Freshness SLA|
+  +--------------------+----------------------------------+-----------------+
+regions:
+  - id: section_nav
+    sections: [fundamentals, schema, quality, sla_freshness, ownership, classification, terms_and_consumers]
+  - { id: editor, type: dual_editor, modes: [form, yaml], behaviour: "Form and YAML stay in sync; schema pre-filled from the canonical model (read-only fields link back to the model)" }
+  - { id: lint, type: results_panel, content: "Validation against the selected standard; each issue links to the field" }
+  - { id: questions, component: QuestionsPanel, note: "Owner, steward, SLA, permitted uses are typical questions" }
+actions:
+  - { id: generate, label: "Generate contract", api: "GET /artifacts/{id}/export?format=odcs" }
+  - { id: validate, label: "Validate", effect: "Lint against standard; optional test against deployed tables" }
+  - { id: publish, label: "Publish / sync", effect: "Download or sync to Unity Catalog, Purview, Collibra, DataHub (adapter-dependent)", confirm: true }
+  - { id: export, component: ExportMenu, formats: [odcs, dcs, yaml, json] }
+rules:
+  - "Data quality rules are not authored here: the contract can reference rules from the client's separate rule engine (out of scope for ProductForge, req 2)."
+  - "PHI/PII classifications flow from the model; changing them here changes the model (single source)."
+open_decisions:
+  - "Offer Data Contract Specification as an export, or only ODCS (see design section 21.5)?"

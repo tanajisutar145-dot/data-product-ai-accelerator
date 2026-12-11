@@ -1,0 +1,123 @@
+# ProductForge UI specification: enterprise UI standards
+# What makes the UI feel like a real enterprise product (rich, dense, fast, consistent).
+# Applies to every screen. Screens only list exceptions.
+# Reference look: Databricks, Atlan, Collibra, Azure DevOps, Linear-style lists, ERwin / Sparx modelling tools.
+
+principles:
+  - "Information-dense but calm: compact rows, clear hierarchy, whitespace used for grouping, not decoration."
+  - "Everything is a link: every product, table, column, question, version and user name opens its detail."
+  - "Power-user first, beginner-safe: keyboard shortcuts and bulk actions exist, but every action is also a visible button."
+  - "Never lose work: autosave drafts, undo/redo, unsaved-change guard."
+  - "Explain every disabled control with a tooltip that names the missing condition."
+
+# ---------------------------------------------------------------- app chrome
+chrome:
+  top_bar:
+    height_px: 48
+    items:
+      - { id: logo_home }
+      - { id: workspace_switcher, detail: "Shows workspace, client name, environment badge (DEMO / DEV / PROD-LINKED)" }
+      - { id: command_palette_trigger, shortcut: "Ctrl+K", detail: "Search + commands in one box" }
+      - { id: help_menu, items: [docs, keyboard_shortcuts, whats_new, about_version] }
+      - { id: notifications_bell, detail: "Mentions, assigned questions, approvals, job results; mark all read" }
+      - { id: jobs_indicator, detail: "Running jobs with progress; click opens jobs drawer" }
+      - { id: user_menu, items: [profile, theme, density, sign_out] }
+  left_nav:
+    width_px: { expanded: 232, collapsed: 56 }
+    behaviour: ["Collapsible; state remembered per user", "Badges for inbox count and stale items", "Product sub-navigation expands under the active product"]
+  breadcrumbs: "Workspace > Product > Stage > Element (for example Acme > Readmissions > Model > FCT_ENCOUNTER). Every crumb is a link; the last crumb can be renamed in place."
+  status_bar:
+    height_px: 24
+    items: ["AI mode: metadata only", "LLM provider and model", "Connected to: Databricks dev (read-only)", "Autosaved 10:14", "App version"]
+
+# ---------------------------------------------------------------- command palette
+command_palette:
+  shortcut: "Ctrl+K"
+  searches: [products, assets, tables, columns, requirements, questions, users, screens]
+  commands: ["New product", "Run profile", "Generate model", "Submit for approval", "Open approval inbox", "Switch workspace", "Toggle dark mode"]
+  behaviour: "Fuzzy match, recent items first, type prefixes (> command, @ user, # question, / screen)."
+
+# ---------------------------------------------------------------- data grid (used on most screens)
+data_grid:
+  required_features:
+    - "Column sort (multi), resize, reorder, show/hide, pin left or right"
+    - "Per-column filters (text, select, range, date) and a quick filter box"
+    - "Saved views: named column/filter/sort sets, personal or shared with the workspace; default view per screen"
+    - "Row selection with checkboxes and shift-range; bulk actions bar appears with count (assign, export, change status, delete where allowed)"
+    - "Inline edit for editable grids (Enter to edit, Esc to cancel, Tab to next cell); dirty cells highlighted; per-cell validation message"
+    - "Row expansion for detail; right-click context menu repeats row actions"
+    - "Group by (state, platform, owner) with counts and collapse"
+    - "Virtualised rendering for 10 000 rows; sticky header and first column"
+    - "Density toggle: compact (28 px rows), default (36 px), comfortable (44 px)"
+    - "Export current view to CSV and Excel"
+    - "Empty, loading (skeleton rows) and error states with retry"
+    - "Copy cell, copy row as JSON or YAML"
+  cell_types: [text_link, status_chip, progress_segments, avatar_with_name, relative_time, classification_chip, score_bar, sparkline, tag_list, icon_actions]
+
+# ---------------------------------------------------------------- rich widgets
+widgets:
+  status_chip: "Rounded pill with icon plus label; colour from artifact_states (foundations)."
+  progress_segments: "Seven segments for stages 0 to 6, each coloured by state, hover shows stage name, state and approver."
+  kpi_tile: "Number, label, trend arrow with delta over the last 7 days, sparkline, click drills into a filtered list."
+  avatar: "Initials or photo, presence-free; tooltip with name and role."
+  timeline: "Vertical activity feed grouped by day; icons per event type; diff and approval events expandable inline."
+  score_bar: "Horizontal bar with threshold markers at reuse and extend thresholds; tooltip shows signal breakdown."
+  split_pane: "Draggable dividers, collapsible panes, sizes remembered per screen."
+  tabs: "Overflow menu for many tabs; closable detail tabs inside editors; dirty marker."
+  tree: "Keyboard navigable (arrows, Home, End, type-ahead), tri-state checkboxes, lazy loading."
+  code_editor: "Monaco-style: syntax highlight for YAML, SQL, DBML, PlantUML; line numbers, folding, find and replace, minimap off by default, schema-aware YAML validation with inline markers."
+  diagram_canvas: "Pan and zoom, minimap, snap-to-grid, auto-layout, multi-select, align tools, layer filter, search-and-focus entity, export PNG and SVG, undo/redo."
+  diff_viewer: "Side-by-side and unified, collapsed unchanged regions, change navigation (next/previous), author attribution per hunk."
+  chart: "Used sparingly: profile histograms, null and distinct bars, freshness trend, reuse score distribution. Always with a table alternative."
+  toast: "Bottom-right, auto-dismiss 5 s for success, sticky for errors, action link (View, Undo)."
+  confirm_dialog: "States the object, environment and consequence; destructive confirm button is red; typing the name required for prod-like actions."
+  banner: "Page-level info, warning (stale), error; dismissible only when informational."
+  skeleton: "Content-shaped placeholders, never a blank page or lone spinner longer than 300 ms."
+  empty_state: "Icon, one-line explanation, primary action, and a link to docs or demo data."
+
+# ---------------------------------------------------------------- interaction patterns
+interaction:
+  keyboard_shortcuts:
+    global: { "Ctrl+K": "Command palette", "g h": "Go to home", "g i": "Go to inbox", "g c": "Go to catalog", "?": "Show shortcuts" }
+    editor: { "Ctrl+S": "Save version", "Ctrl+Z / Ctrl+Y": "Undo / redo", "Ctrl+Enter": "Send copilot message or submit form", "Ctrl+Shift+D": "Open diff" }
+    grid: { "Enter": "Edit cell", "Esc": "Cancel", "Space": "Select row", "Ctrl+A": "Select all in view" }
+  autosave_and_undo: "Drafts autosave every 10 s and on blur; each autosave is a draft revision, not an approved version. Undo/redo stack per artifact in the session."
+  unsaved_guard: "Leaving a screen with unsaved changes asks Save, Discard or Stay."
+  inline_help: "Info icons with 2-line explanations; 'Why am I seeing this?' on AI suggestions; first-run guided tour (skippable) per stage."
+  presence_and_locking: "Soft lock on an artifact being edited: banner 'A. Rao is editing since 10:12'; second editor can open read-only or take over with a warning. (Real-time co-editing is out of scope.)"
+  mentions: "@user in comments sends a notification and an inbox item."
+  deep_links: "Every screen state (filters, selected element, version, tab) is encoded in the URL so it can be shared in chat or tickets."
+  bulk_and_batch: "Questions, mapping rows, and classification tags support multi-select with batch answer, batch assign and batch accept."
+  ai_affordances:
+    - "AI-generated content has a sparkle badge and a confidence meter; human-edited content loses the badge."
+    - "Accept / Reject / Edit on every proposal; 'Accept all high-confidence' with a preview count."
+    - "Streaming progress for long AI runs with a cancel button; partial results appear as they arrive."
+    - "Every AI suggestion has a 'Why' popover with rationale and citations."
+
+# ---------------------------------------------------------------- personalisation
+personalisation:
+  theme: [light, dark, system]
+  density: [compact, default, comfortable]
+  saved_views: true
+  home_layout: "User can show, hide and reorder home widgets (KPIs, Awaiting my action, Activity, Products)."
+  default_landing: "Home, Inbox, or last visited product."
+  language: "English first; strings externalised for later localisation."
+
+# ---------------------------------------------------------------- visual language
+visual_language:
+  look: "Clean, flat, subtle 1 px borders and soft shadows only on overlays; no gradients."
+  elevation: { card: "1 px border", popover: "shadow 0 4px 16px rgba(0,0,0,.12)", modal: "shadow 0 12px 40px rgba(0,0,0,.22)" }
+  icons: "Single consistent line-icon set (for example Lucide or Fluent icons), 16 px in grids, 20 px in nav."
+  data_colour_rules: "Status colours reserved for status; categorical charts use a separate muted palette."
+  dark_theme: { surface: "#0F1823", panel: "#14202E", border: "#25364A", text: "#E6EDF5", muted: "#8A97A6" }
+  motion: "Short (120 to 200 ms) fades and slides; respect reduced-motion setting."
+
+# ---------------------------------------------------------------- quality and performance
+performance_targets:
+  - "First meaningful paint under 2 s on the home page with 50 products."
+  - "Grid scroll at 60 fps up to 10 000 rows."
+  - "UI response under 100 ms for local interactions; long work always becomes a job with progress."
+quality_gates:
+  - "Every screen has empty, loading, error and permission-denied states."
+  - "Axe accessibility check passes with no critical issues; keyboard-only walkthrough per screen."
+  - "Visual regression screenshots per screen in light and dark."

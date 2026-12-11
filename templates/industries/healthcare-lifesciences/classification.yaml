@@ -1,0 +1,13 @@
+# Column-name rules for PHI / PII tagging (first match wins). Regex on lower-case column name.
+rules:
+  - { pattern: "(^|_)(ssn|social_security)", cls: PHI, reason: "Social security number" }
+  - { pattern: "(^|_)mrn$|medical_record", cls: PHI, reason: "Medical record number" }
+  - { pattern: "(first|last|full|middle)_?name|^name$|patient_name", cls: PHI, reason: "Person name" }
+  - { pattern: "birth|dob", cls: PHI, reason: "Date of birth" }
+  - { pattern: "address|street|zip|postal", cls: PHI, reason: "Address element" }
+  - { pattern: "phone|mobile|fax", cls: PHI, reason: "Phone number" }
+  - { pattern: "email", cls: PHI, reason: "Email address" }
+  - { pattern: "(^|_)npi$", cls: PII, reason: "Provider identifier" }
+  - { pattern: "icd10|diagnosis_code|dx_code", cls: PHI, reason: "Diagnosis code linked to a person" }
+  - { pattern: "provider_name", cls: PII, reason: "Clinician name" }
+review_patterns: ["(^|_)id$", "identifier", "account", "member"]   # id-like columns the AI asks about

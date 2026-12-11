@@ -1,0 +1,3 @@
+# Extra questions this pack asks (in addition to built-in gap checks).
+questions:
+  - { stage: intake, key: phi_deidentification, severity: nonblocking, text: "Do consumers need de-identified data only?", why: "Decides whether PHI columns are exposed or masked in the model.", options: ["De-identified only", "Identified for approved roles", "Both"], default: "Identified for approved roles" }

@@ -1,0 +1,8 @@
+id: kimball-encounter
+name: Kimball encounter star
+description: Encounter fact with patient, facility, provider, diagnosis and date dimensions.
+entities:
+  - { name: fct_encounter, type: fact, grain: "one row per encounter", attributes: [encounter_key, patient_key, facility_key, provider_key, admit_date_key, discharge_date_key, length_of_stay_days] }
+  - { name: dim_patient, type: dimension, attributes: [patient_key, patient_id, mrn, birth_date, gender] }
+  - { name: dim_facility, type: dimension, attributes: [facility_key, facility_id, facility_name] }
+  - { name: dim_provider, type: dimension, attributes: [provider_key, provider_id, provider_name, specialty] }
