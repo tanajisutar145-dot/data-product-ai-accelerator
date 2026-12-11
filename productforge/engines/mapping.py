@@ -28,7 +28,7 @@ def choose_table(profile, entity, overrides):
     for s in profile["sources"]:
         for t in s["tables"]:
             r = t["relevance"].get(entity)
-            if not r:
+            if not r or not t.get("selected", True):
                 continue
             key = f"{s['connection']}.{t['name']}"
             score = r["score"] + (1.0 if overrides.get(entity) == key else 0)

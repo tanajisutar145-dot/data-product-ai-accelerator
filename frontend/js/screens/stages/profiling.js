@@ -15,10 +15,22 @@ export async function onGenerate(st, doGen) {
 
 const maxRel = t => Math.max(0, ...Object.values(t.relevance).map(r => r.score));
 
+let pending = null;                       // Set of "conn.table" being edited, null = no unsaved change
+const keyOf = (s, t) => s.connection + '.' + t.name;
+const savedSet = st => new Set(st.content.sources.flatMap(s => s.tables.filter(t => t.selected !== false).map(t => keyOf(s, t))));
+
 export function left(st) {
   const srcs = st.content.sources;
   if (!sel) { const f = srcs[0]?.tables.find(t => maxRel(t) > 0) || srcs[0]?.tables[0]; sel = f ? `${srcs[0].connection}.${f.name}` : null; }
-  return `<label class="small"><input type="checkbox" id="relOnly" ${relOnly ? 'checked' : ''}> relevant tables only</label><div class="tree">${srcs.map(s => `<div class="t1">&#9662; ${esc(s.connection)} <span class="pill neutral">${s.tables.length}</span></div>${s.tables.filter(t => !relOnly || maxRel(t) > 0).map(t => { const m = maxRel(t); return `<div class="t2 ${sel === s.connection + '.' + t.name ? 'on' : ''}" data-t="${esc(s.connection + '.' + t.name)}"><span>${esc(t.name)}</span>${m ? `<span class="pill ${m >= .7 ? 'ok' : 'neutral'}" title="Relevance to the requirement">${m}</span>` : '<span class="muted small">-</span>'}</div>`; }).join('')}`).join('')}</div>`;
+  const cur = pending || savedSet(st);
+  const total = srcs.reduce((a, s) => a + s.tables.length, 0);
+  const ed = st.editable;
+  return `<div class="row" style="margin-bottom:4px"><b>${cur.size} of ${total} selected</b></div>
+  <div class="small muted" style="margin-bottom:6px">Only ticked tables go on to mapping and the model.</div>
+  ${ed ? '<div class="row wrap" style="margin-bottom:6px"><a data-sel="rel">Relevant</a><a data-sel="all">All</a><a data-sel="none">None</a></div>' : ''}
+  <label class="small"><input type="checkbox" id="relOnly" ${relOnly ? 'checked' : ''}> show relevant tables only</label>
+  <div class="tree">${srcs.map(s => `<div class="t1">&#9662; ${esc(s.connection)} <span class="pill neutral">${s.tables.length}</span></div>${s.tables.filter(t => !relOnly || maxRel(t) > 0).map(t => { const m = maxRel(t), k = keyOf(s, t); return `<div class="t2 ${sel === k ? 'on' : ''}" data-t="${esc(k)}" style="${cur.has(k) ? '' : 'opacity:.55'}"><span><input type="checkbox" data-pick="${esc(k)}" ${cur.has(k) ? 'checked' : ''} ${ed ? '' : 'disabled'} aria-label="Include ${esc(t.name)}"> ${esc(t.name)}</span>${m ? `<span class="pill ${m >= .7 ? 'ok' : 'neutral'}" title="Relevance to the requirement">${m}</span>` : '<span class="muted small">-</span>'}</div>`; }).join('')}`).join('')}</div>
+  ${ed && pending ? '<div class="row" style="margin-top:8px"><button class="btn p" id="selSave">Save selection</button><button class="btn" id="selCancel">Cancel</button></div>' : ''}`;
 }
 
 function find(st) {
@@ -42,7 +54,18 @@ function body(st, s, t) {
 }
 
 export function bind(st) {
-  $$('.tree .t2').forEach(e => e.onclick = () => { sel = e.dataset.t; st.ctx.reload(); });
+  $$('.tree .t2').forEach(e => e.onclick = ev => { if (ev.target.matches('input')) return; sel = e.dataset.t; st.ctx.reload(); });
+  $$('[data-pick]').forEach(c => c.onchange = () => { pending = pending || savedSet(st); c.checked ? pending.add(c.dataset.pick) : pending.delete(c.dataset.pick); st.ctx.reload(); });
+  $$('[data-sel]').forEach(a => a.onclick = () => {
+    const all = st.content.sources.flatMap(s => s.tables.map(t => [keyOf(s, t), maxRel(t)]));
+    pending = new Set(a.dataset.sel === 'all' ? all.map(x => x[0]) : a.dataset.sel === 'none' ? [] : all.filter(x => x[1] >= 0.3).map(x => x[0]));
+    st.ctx.reload();
+  });
+  if ($('#selCancel')) $('#selCancel').onclick = () => { pending = null; st.ctx.reload(); };
+  if ($('#selSave')) $('#selSave').onclick = async () => {
+    if (!pending.size) { toast('Select at least one table', 'warn'); return; }
+    if (await act(() => api(`/products/${st.pid}/profiling/selection`, { method: 'PUT', body: { keys: [...pending] } }), 'Selection saved. Later stages use only these tables.')) { pending = null; st.reload(); }
+  };
   if ($('#relOnly')) $('#relOnly').onchange = e => { relOnly = e.target.checked; st.ctx.reload(); };
   $$('#ptabs span').forEach(e => e.onclick = () => { tab = e.dataset.p; st.ctx.reload(); });
   $$('select[data-c]').forEach(e => e.onchange = async () => { if (await act(() => api(`/products/${st.pid}/profiling/classify`, { method: 'POST', body: { key: e.dataset.c, value: e.value } }), 'Classification updated. It flows to the model, DDL and contract.')) st.reload(); });

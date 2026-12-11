@@ -73,6 +73,11 @@ def run(product, intake, pack, connection_ids=None):
                     if col["classification"] == "unclassified":
                         col["classification"], col["cls_reason"] = "none", "foreign key to " + col["fk_candidate"]
         sources.append({"connection_id": c["id"], "connection": c["name"], "platform": c["platform"], "tables": tables})
+    # default selection: tables that look relevant to the requirement (all tables if none do)
+    anyrel = any(r["score"] >= 0.3 for s in sources for t in s["tables"] for r in t["relevance"].values())
+    for s in sources:
+        for t in s["tables"]:
+            t["selected"] = (not anyrel) or any(r["score"] >= 0.3 for r in t["relevance"].values())
     return {"sources": sources, "sor_choices": {}, "overrides": {}}
 
 
@@ -81,6 +86,8 @@ def gap_check(profile, spec):
     best = {}
     for s in profile["sources"]:
         for t in s["tables"]:
+            if not t.get("selected", True):
+                continue
             for e, r in t["relevance"].items():
                 best.setdefault(e, []).append((r["score"], s["connection"], t["name"]))
     for e, lst in best.items():
@@ -92,6 +99,8 @@ def gap_check(profile, spec):
                        "options": opts, "default": opts[0], "default_why": "Highest relevance score.", "confidence": lst[0][0]})
     for s in profile["sources"]:
         for t in s["tables"]:
+            if not t.get("selected", True):
+                continue
             if not any(r["score"] >= 0.5 for r in t["relevance"].values()):
                 continue
             for col in t["columns"]:

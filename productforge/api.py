@@ -359,6 +359,23 @@ def classify(pid: int, b: ClassBody, u=Depends(editor)):
     return stage_payload(pid, "profiling")
 
 
+class SelectionBody(BaseModel):
+    keys: list[str]          # "connection.table" entries to include; all others are excluded
+
+
+@router.put("/products/{pid}/profiling/selection")
+def profiling_selection(pid: int, b: SelectionBody, u=Depends(editor)):
+    keys = set(b.keys)
+
+    def mut(c):
+        for s in c["sources"]:
+            for t in s["tables"]:
+                t["selected"] = f"{s['connection']}.{t['name']}" in keys
+        return c
+    guard(store.update_current, pid, "profiling", mut, u["username"], f"table selection: {len(keys)} table(s)")
+    return stage_payload(pid, "profiling")
+
+
 class DecisionBody(BaseModel):
     entity: str
     decision: str

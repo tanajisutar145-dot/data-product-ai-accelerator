@@ -86,6 +86,10 @@ def generate_profiling(pid, actor, connection_ids=None):
             prof["overrides"].setdefault("sor", {})[k.split(":", 1)[1]] = v
         if k.startswith("profiling.phi:"):
             prof["overrides"].setdefault("classification", {})[k.split(":", 1)[1]] = v
+    old = {(s["connection"], t["name"]): t["selected"] for s in cur.get("sources", []) for t in s["tables"] if "selected" in t}
+    for s in prof["sources"]:                               # keep the person's table selection
+        for t in s["tables"]:
+            t["selected"] = old.get((s["connection"], t["name"]), t["selected"])
     _apply_class_overrides(prof)
     c = store.save_version(pid, "profiling", prof, actor, "draft", "Profile run")
     store.add_questions(pid, "profiling", profiling.gap_check(prof, it["spec"]))
@@ -106,6 +110,8 @@ def generate_mapping(pid, actor):
     store.require_unlocked(pid, "mapping")
     p = product(pid)
     it, prof = _need(pid, "mapping", "intake"), _need(pid, "mapping", "profiling")
+    if not any(t.get("selected", True) for s in prof["sources"] for t in s["tables"]):
+        raise PFError("No source tables are selected. Select at least one table in Stage 1 (Source profiling).", 409)
     cur = _content(pid, "mapping")
     m = mapping.generate(it, prof, pack_for(p))
     if cur:                                                  # keep human decisions
