@@ -1,17 +1,20 @@
 // App shell: router, navigation, command palette, shortcuts, theme.
-import { S, api, esc, $, $$, toast, modal, popMenu, avatar, ago, act } from './lib.js';
+import { openChat } from './chat.js';
+import { demoAvailable, demoOn, setDemo } from './demo.js';
+import { S, api, esc, $, $$, toast, modal, popMenu, avatar, ago, act, confirmBox } from './lib.js';
 
 const ROUTES = [
   [/^\/login$/, () => import('./screens/login.js')],
   [/^\/$/, () => import('./screens/home.js')],
-  [/^\/catalog$/, () => import('./screens/catalog.js')],
-  [/^\/templates$/, () => import('./screens/templates.js')],
+  [/^\/portfolio$/, () => import('./screens/portfolio.js')],
+  [/^\/portfolio\/(\d+)$/, () => import('./screens/portfolio-item.js')],
+  [/^\/(?:library|catalog|templates)(?:\/templates|\/domains)?$/, () => import('./screens/library.js')],
   [/^\/inbox$/, () => import('./screens/inbox.js')],
-  [/^\/audit$/, () => import('./screens/audit.js')],
+  [/^\/audit$/, () => import('./screens/admin.js')],
   [/^\/admin(?:\/(\w+))?$/, () => import('./screens/admin.js')],
   [/^\/help(?:\/([\w-]+))?$/, () => import('./screens/help.js')],
   [/^\/products\/(\d+)$/, () => import('./screens/overview.js')],
-  [/^\/products\/(\d+)\/(intake|profiling|mapping|model|physical|build|contract)$/, () => import('./screens/stage.js')],
+  [/^\/products\/(\d+)\/(intake|sources|model|quality|contract|build|publish)$/, () => import('./screens/stage.js')],
   [/^\/products\/(\d+)\/diff$/, () => import('./screens/diff.js')],
   [/^\/products\/(\d+)\/pack$/, () => import('./screens/pack.js')],
 ];
@@ -73,10 +76,12 @@ function buildShell() {
   const collapsed = localStorage.pf_nav === '1';
   app.innerHTML = `
   <div class="top">
-    <span class="logo" id="logo" title="Home">ProductForge</span>
-    <button class="chipbtn" id="wsw" title="Workspace">${esc(S.me.workspace.name)}${S.me.demo ? '<span class="env">DEMO</span>' : ''} &#9662;</button>
-    <div class="search" id="srch" role="button" tabindex="0" aria-label="Search or run a command"><span>Search or run a command...</span><span class="kbd">Ctrl K</span></div>
+    <div class="tagline"><b>AI Data Product Accelerator</b><span>From requirement to release, with your approval at every step</span></div>
     <span class="sp"></span>
+    ${S.me.session ? '<span class="chipbtn" style="background:#F2B84B;color:#2B2100;cursor:default" title="Changes are temporary. Nothing is sent to Databricks or GitHub.">DEMO SESSION</span><button class="chipbtn" id="bReset0" title="Put everything back to the saved demo state">&#8634; Reset demo</button>'
+    : ['admin', 'demo'].includes(S.user.role) ? `<button class="chipbtn" id="bSaveDemo" title="${S.me.demo_saved ? `Saved ${esc(S.me.demo_saved)}. ` : ''}Keep the current data as the starting state for demos">Save as demo state</button>` : ''}
+    <button class="chipbtn ask" id="bAsk" title="Ask Forge AI about this workspace">&#10022; Ask Forge AI</button>
+    ${demoAvailable() ? `<button class="chipbtn" id="bDemo" title="Demo mode: the Next button fills in, approves and moves on">Demo mode: ${demoOn() ? 'ON' : 'off'}</button>` : ''}
     <button class="chipbtn" id="bHelp" title="Help and UI guide (F1)">? Help</button>
     <button class="chipbtn" id="bJobs" title="Recent jobs">Jobs</button>
     <button class="chipbtn" id="bNotif" title="Notifications">Notifications<span class="badge hide" id="nbadge">0</span></button>
@@ -88,10 +93,18 @@ function buildShell() {
   </div>
   <div class="status" id="statusbar"></div>
   <div class="drawer" id="drawer" aria-live="polite"></div>`;
-  $('#logo').onclick = () => ctx.go('#/');
-  $('#wsw').onclick = e => popMenu(e.currentTarget, [{ label: `Workspace: ${S.me.workspace.name}`, run() {} }, { label: `Client: ${S.me.workspace.client}`, run() {} }]);
-  $('#srch').onclick = openPalette;
   $('#bHelp').onclick = () => ctx.go('#/help');
+  if ($('#bReset0')) $('#bReset0').onclick = async () => {
+    if (!(await confirmBox('Reset the demo?', 'Everything goes back to the saved demo state. Changes made in this session are dropped.', 'Reset'))) return;
+    if (await act(() => api('/demo/reset', { method: 'POST' }), 'Demo reset')) { sessionStorage.clear(); location.hash = '#/portfolio'; location.reload(); }
+  };
+  if ($('#bSaveDemo')) $('#bSaveDemo').onclick = async () => {
+    if (!(await confirmBox('Save as demo state?', 'The data as it is now becomes the starting state for demos. The previous demo state is kept under a dated name.', 'Save'))) return;
+    const r = await act(() => api('/demo/save', { method: 'POST' }), 'Demo state saved');
+    if (r) $('#bSaveDemo').title = `Saved ${r.saved}`;
+  };
+  $('#bAsk').onclick = () => openChat(ctx);
+  if ($('#bDemo')) $('#bDemo').onclick = () => { setDemo(!demoOn()); location.reload(); };
   $('#bJobs').onclick = showJobs;
   $('#bNotif').onclick = showNotifs;
   $('#bUser').onclick = e => popMenu(e.currentTarget, [
@@ -118,18 +131,37 @@ async function renderNav() {
   if (!side) return;
   let prods = [], counts = { reviews: 0, questions: 0 };
   try { prods = await api('/products'); const ib = await api('/inbox'); counts = { n: ib.reviews.length + ib.questions.length + ib.stale.length }; } catch (e) { /* ignore */ }
-  const items = [
-    ['#/', 'Products', '&#9638;', prods.length], ['#/catalog', 'Asset catalog', '&#9636;'], ['#/templates', 'Templates', '&#9703;'],
-    ['#/inbox', 'Approval inbox', '&#9993;', counts.n || ''], ['#/audit', 'Audit log', '&#9776;'], ['#/admin', 'Admin', '&#9881;'], ['#/help', 'Help & UI guide', '?'],
-  ].filter(i => !(i[0] === '#/audit' && !['admin', 'approver', 'demo'].includes(S.user.role)) && !(i[0] === '#/admin' && !['admin', 'demo'].includes(S.user.role)));
+  // line icons, all drawn on the same 24px grid so they match in size and weight
+  const icon = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICONS = {
+    catalog: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    builder: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+    approvals: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/>',
+    library: '<path d="M5 4h13v16H6.5A2.5 2.5 0 0 1 4 17.5V5a1 1 0 0 1 1-1z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H18"/>',
+    admin: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8M12 17.2v.1"/>',
+    pin: '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z"/>',
+  };
+  const link = ([h, l, ic, c]) => `<a href="${h}" data-h="${h}" title="${esc(l)}"><span class="ic">${icon(ICONS[ic])}</span><span class="lbl">${esc(l)}</span>${c !== undefined && c !== '' ? `<span class="cnt" ${l === 'Approvals' ? 'style="background:var(--orange);color:#fff"' : ''}>${c}</span>` : ''}</a>`;
+  const groups = [
+    ['Studio', [['#/portfolio', 'Product Catalog', 'catalog'], ['#/', 'Product Builder', 'builder', prods.length], ['#/inbox', 'Approvals', 'approvals', counts.n || '']]],
+    ['Library', [['#/library', 'Asset library', 'library']]],
+  ];
+  const setup = [['#/admin', 'Admin', 'admin'], ['#/help', 'Help & UI guide', 'help']]
+    .filter(i => !(i[0] === '#/admin' && !['admin', 'approver', 'demo'].includes(S.user.role)));
   const pinned = prods.filter(p => p.pinned);
-  side.innerHTML = items.map(([h, l, ic, c]) => `<a href="${h}" data-h="${h}" title="${l}"><span class="ic">${ic}</span><span class="lbl">${l}</span>${c !== undefined && c !== '' ? `<span class="cnt" ${l === 'Approval inbox' ? 'style="background:var(--orange);color:#fff"' : ''}>${c}</span>` : ''}</a>`).join('')
-    + (pinned.length ? '<div class="h">Pinned</div>' + pinned.map(p => `<a href="#/products/${p.id}" data-h="#/products/${p.id}" title="${esc(p.name)}"><span class="ic">&#9733;</span><span class="lbl">${esc(p.name)}</span></a>`).join('') : '')
-    + `<div class="foot">Role: ${esc(S.user.role)}<br>v${esc(S.me.version)}</div>`;
+  const brand = `<div class="brand" id="logo" title="Home"><img class="mark-img" src="/static/img/productforge-icon.svg" alt=""><span class="lbl">ProductForge</span>${S.me.demo ? '<span class="env lbl">DEMO</span>' : ''}</div>
+    <button class="wsbtn" id="wsw" title="Workspace"><span class="lbl">${esc(S.me.workspace.name)}</span><span>&#8645;</span></button>`;
+  side.innerHTML = brand + groups.map(([h, list]) => `<div class="h">${h}</div>${list.map(link).join('')}`).join('')
+    + (pinned.length ? '<div class="h">Pinned</div>' + pinned.map(p => link([`#/products/${p.id}`, p.name, 'pin'])).join('') : '')
+    + `<div class="bottom">${setup.map(link).join('')}<div class="foot">Role: ${esc(S.user.role)}<br>v${esc(S.me.version)}</div></div>`;
+  $('#logo').onclick = () => ctx.go('#/');
+  $('#wsw').onclick = e => popMenu(e.currentTarget, [{ label: `Workspace: ${S.me.workspace.name}`, run() {} }, { label: `Client: ${S.me.workspace.client}`, run() {} }]);
   markNav(parse().path);
 }
 
 function markNav(path) {
+  path = path.replace(/^\/(catalog|templates)/, '/library').replace(/^\/audit/, '/admin');
   $$('#side a').forEach(a => {
     const h = a.dataset.h.slice(1);
     a.classList.toggle('on', h === '/' ? path === '/' || path.startsWith('/products') && !$$('#side a').some(x => x !== a && x.dataset.h.slice(1) === path.split('/').slice(0, 3).join('/')) : path.startsWith(h));
@@ -149,12 +181,12 @@ async function refreshCounts() {
 async function renderStatus() {
   let conns = [];
   try { conns = await api('/connections'); } catch (e) { /* ignore */ }
-  const t = conns.find(c => c.role === 'target');
-  $('#statusbar').innerHTML = `<span><span class="dot"></span>${t ? 'Target: ' + esc(t.name) : 'No target connection'}</span><span>${conns.filter(c => c.role === 'source').length} source connection(s), read-only</span><span>AI: ${esc(S.me.ai.mode)}${S.me.ai.metadata_only ? ' &middot; metadata only' : ''}</span><span class="sp"></span><span>ProductForge v${esc(S.me.version)}</span>`;
+  const t = conns.find(c => c.role === 'target') || conns.find(c => c.role === 'any');
+  $('#statusbar').innerHTML = `<span><span class="dot"></span>${t ? 'Target: ' + esc(t.name) : 'No target connection'}</span><span>${conns.filter(c => c.role !== 'target').length} source connection(s), read-only</span><span>AI: ${esc(S.me.ai.mode)}${S.me.ai.metadata_only ? ' &middot; metadata only' : ''}</span><span class="sp"></span><span>ProductForge v${esc(S.me.version)}</span>`;
 }
 
 // ------------------------------------------------------------------ drawers, prefs
-function drawer(html) { const d = $('#drawer'); d.innerHTML = html; d.classList.add('open'); }
+function drawer(html) { const d = $('#drawer'); d.style.display = ''; d.style.flexDirection = ''; d.innerHTML = html; d.classList.add('open'); }
 export function closeDrawer() { $('#drawer')?.classList.remove('open'); }
 async function showJobs() {
   const j = await act(() => api('/jobs'));
@@ -175,8 +207,8 @@ async function signOut() { try { await api('/auth/logout', { method: 'POST' }); 
 export function showShortcuts() {
   modal({
     title: 'Keyboard shortcuts', body: `<table class="tbl"><tbody>
-    ${[['Ctrl K', 'Command palette: search and run commands'], ['F1 or ?', 'Open Help and UI guide'], ['g then h', 'Go to Products'], ['g then i', 'Go to Approval inbox'], ['g then c', 'Go to Asset catalog'], ['g then t', 'Go to Templates'],
-      ['Esc', 'Close dialog, drawer or palette'], ['Ctrl Enter', 'Send copilot message / submit dialog'], ['Alt 1 to 7', 'Jump to stage 0 to 6 of the open product']].map(([k, d]) => `<tr><td style="width:130px"><span class="kbd l">${k}</span></td><td>${d}</td></tr>`).join('')}</tbody></table>`, buttons: [{ label: 'Close', value: null, primary: true }],
+    ${[['Ctrl K', 'Command palette: search and run commands'], ['F1 or ?', 'Open Help and UI guide'], ['g then h', 'Go to Product Builder'], ['g then p', 'Go to Product Catalog'], ['g then i', 'Go to Approvals'], ['g then c', 'Go to Asset library'], ['g then t', 'Go to Asset library: Templates'],
+      ['Esc', 'Close dialog, drawer or palette'], ['Ctrl Enter', 'Send copilot message / submit dialog'], ['Alt 1 to 8', 'Jump to stage 1 to 8 of the open product']].map(([k, d]) => `<tr><td style="width:130px"><span class="kbd l">${k}</span></td><td>${d}</td></tr>`).join('')}</tbody></table>`, buttons: [{ label: 'Close', value: null, primary: true }],
   });
 }
 
@@ -186,8 +218,8 @@ async function openPalette() {
   if (palOpen) return;
   palOpen = true;
   const base = [
-    { l: 'Go to Products', s: 'g h', run: () => ctx.go('#/') }, { l: 'Go to Approval inbox', s: 'g i', run: () => ctx.go('#/inbox') }, { l: 'Go to Asset catalog', s: 'g c', run: () => ctx.go('#/catalog') },
-    { l: 'Go to Template packs', s: 'g t', run: () => ctx.go('#/templates') }, { l: 'Open Help and UI guide', s: 'F1', run: () => ctx.go('#/help') }, { l: 'Keyboard shortcuts', s: '?', run: showShortcuts },
+    { l: 'Go to Product Builder', s: 'g h', run: () => ctx.go('#/') }, { l: 'Go to Product Catalog', s: 'g p', run: () => ctx.go('#/portfolio') }, { l: 'Go to Approvals', s: 'g i', run: () => ctx.go('#/inbox') }, { l: 'Go to Asset library', s: 'g c', run: () => ctx.go('#/catalog') },
+    { l: 'Go to Asset library', s: 'g t', run: () => ctx.go('#/library') }, { l: 'Go to Template packs', s: '', run: () => ctx.go('#/library/templates') }, { l: 'Open Help and UI guide', s: 'F1', run: () => ctx.go('#/help') }, { l: 'Keyboard shortcuts', s: '?', run: showShortcuts },
     { l: 'Toggle dark theme', s: '', run: toggleTheme }, { l: 'Change density', s: '', run: cycleDensity }, { l: 'Collapse / expand navigation', s: '', run: toggleNav },
   ];
   if (['admin', 'architect', 'demo'].includes(S.user.role)) base.unshift({ l: 'New data product', s: 'Command', run: () => { ctx.go('#/'); setTimeout(() => window.dispatchEvent(new Event('pf-new-product')), 250); } });
@@ -226,14 +258,14 @@ document.addEventListener('keydown', e => {
   if (e.key === 'F1') { e.preventDefault(); ctx.go('#/help'); return; }
   if (typing || !S.user) return;
   if (e.key === '?') { showShortcuts(); return; }
-  if (e.altKey && /^[1-7]$/.test(e.key)) {
+  if (e.altKey && /^[1-8]$/.test(e.key)) {
     const m = /^\/products\/(\d+)/.exec(parse().path);
-    if (m) ctx.go(`#/products/${m[1]}/${['intake', 'profiling', 'mapping', 'model', 'physical', 'build', 'contract'][+e.key - 1]}`);
+    if (m) ctx.go(`#/products/${m[1]}/${['intake', 'sources', 'model', 'quality', 'contract', 'build', 'publish'][+e.key - 1]}`);
     return;
   }
   if (gPending) {
     gPending = false;
-    const t = { h: '#/', i: '#/inbox', c: '#/catalog', t: '#/templates' }[e.key];
+    const t = { h: '#/', p: '#/portfolio', i: '#/inbox', c: '#/library', t: '#/library/templates' }[e.key];
     if (t) ctx.go(t);
     return;
   }

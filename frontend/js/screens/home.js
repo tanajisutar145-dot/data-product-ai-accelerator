@@ -1,4 +1,5 @@
-import { S, api, esc, $, $$, act, toast, modal, ago, seg, pill, avatar, isEditor, roleIs, ask, download } from '../lib.js';
+import { editProduct, deleteProduct } from '../product-actions.js';
+import { S, api, esc, $, $$, act, toast, modal, ago, pill, avatar, isEditor, roleIs, popMenu } from '../lib.js';
 
 let view = localStorage.pf_homeview || 'all';
 let mode = localStorage.pf_homemode || 'table';
@@ -7,67 +8,70 @@ let text = '';
 
 export default async function render(ctx) {
   const [prods, inbox, notes] = await Promise.all([api('/products'), api('/inbox'), api('/notifications')]);
-  ctx.main.innerHTML = `<div class="crumb" id="crumb"></div>
-  <div class="head"><h1>Products</h1><span class="muted">${prods.length} data product(s) &middot; workspace ${esc(S.me.workspace.name)}</span><span class="sp"></span>
-    <button class="btn" id="bHelp" title="What is on this page?">? About this page</button>
-    ${isEditor() ? '<button class="btn p" id="bNew">+ New product</button>' : ''}</div>
-  <div class="grid g5" style="margin-bottom:12px" id="kpis"></div>
-  <div class="grid g2" style="margin-bottom:12px">
-    <div class="card" style="margin:0"><h3>Awaiting my action <small><a href="#/inbox">Open inbox</a></small></h3><div id="await"></div></div>
-    <div class="card" style="margin:0"><h3>Recent activity</h3><div class="tl" style="padding:6px 12px" id="act"></div></div>
-  </div>
-  <div class="card"><div class="tools">
-    <div class="views" id="views"><span data-v="all">All products</span><span data-v="mine">My products</span><span data-v="attention">Needs attention</span><span data-v="complete">Complete</span></div>
-    <span class="sp"></span><input class="fi" id="flt" placeholder="Filter by name, owner, platform..." aria-label="Filter products" value="${esc(text)}">
-    <span class="chip" data-p="databricks">Databricks</span><span class="chip" data-p="sqlite">Local demo</span><span class="chip" data-p="snowflake">Snowflake</span>
-    <button class="btn" id="bMode">${mode === 'table' ? 'Board view' : 'Table view'}</button><button class="btn" id="bExp">Export CSV</button></div>
-    <div class="bulk" id="bulk"><b id="bc">0 selected</b><button class="btn sm" id="bPin">Pin / unpin</button><button class="btn sm" id="bCsv">Export selected</button><span class="sp"></span><a id="bClr" style="color:#fff">Clear</a></div>
-    <div id="list"></div><div class="foot2"><span id="cnt"></span><span>Click a row for details. Right side: open the product.</span></div></div>`;
-  ctx.crumb([{ label: 'Products' }]);
-  const awaiting = inbox.reviews.length + inbox.questions.length + inbox.stale.length;
   const blocking = prods.reduce((a, p) => a + p.blocking, 0);
-  const complete = prods.filter(p => p.state === 'Complete').length;
   const phi = prods.reduce((a, p) => a + p.phi_count, 0);
-  $('#kpis').innerHTML = [['Data products', prods.length, 'var(--navy)', '#/'], ['Awaiting my action', awaiting, 'var(--orange)', '#/inbox'], ['Blocking questions', blocking, 'var(--red)', null],
-    ['Complete products', complete, 'var(--green)', null], ['PHI columns tagged', phi, 'var(--purple)', null]]
-    .map(([l, n, c, h]) => `<div class="kpi" ${h ? `data-h="${h}"` : ''}><div class="n" style="color:${c}">${n}</div><div class="l">${l}</div></div>`).join('');
-  $$('.kpi[data-h]').forEach(k => k.onclick = () => ctx.go(k.dataset.h));
+  const VIEWS = [['all', 'All', () => true], ['mine', 'Mine', p => p.owner === S.user.username], ['attention', 'Needs attention', p => p.blocking || p.stale || p.state === 'In review'], ['complete', 'Complete', p => p.state === 'Complete']];
+  const platforms = [...new Set(prods.map(p => p.target_platform))].sort();
+  if (plat && !platforms.includes(plat)) plat = '';
+  ctx.main.innerHTML = `<div class="crumb" id="crumb"></div>
+  <div class="head"><h1>Product Builder</h1><span class="muted">${esc(S.me.workspace.name)} &middot; ${prods.length} data product(s) &middot; ${blocking} blocking question(s) &middot; ${phi} PHI column(s)</span><span class="sp"></span>
+    <button class="btn" id="pHelp" title="About this page" aria-label="About this page">?</button>
+    ${isEditor() ? '<button class="btn p" id="bNew">+ New product</button>' : ''}</div>
+  <div class="card" style="margin-bottom:14px"><h3>Needs action <small><a href="#/inbox">Open inbox</a></small></h3><div id="await"></div></div>
+  <div class="row wrap pc-chips" id="views">${VIEWS.map(([k, l, f]) => `<button type="button" class="pc-chip" data-v="${k}"><b>${prods.filter(f).length}</b> ${l}</button>`).join('')}</div>
+  <div class="card"><div class="tools">
+    <input class="fi" id="flt" placeholder="Search name, owner or platform" aria-label="Search products" value="${esc(text)}" style="flex:1">
+    <select id="fPlat" aria-label="Platform"><option value="">All platforms</option>${platforms.map(x => `<option ${x === plat ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <button class="btn" id="bMode">${mode === 'table' ? 'Board view' : 'Table view'}</button><button class="btn" id="bExp">Export CSV</button></div>
+    <div class="bulk" id="bulk"><b id="bc">0 selected</b><button class="btn sm" id="bPin">Pin / unpin</button><button class="btn sm" id="bCsv">Export selected</button>${isEditor() ? '<button class="btn sm" id="bDelSel">Delete selected</button>' : ''}<span class="sp"></span><a id="bClr" style="color:#fff">Clear</a></div>
+    <div id="list"></div><div class="foot2"><span id="cnt"></span><span>Click a row for details.</span></div></div>
+  <details style="margin-top:14px"><summary class="bold" style="cursor:pointer">Recent activity</summary><div class="card" style="margin-top:8px"><div class="tl" style="padding:6px 12px" id="act"></div></div></details>`;
+  ctx.crumb([{ label: 'Product Builder' }]);
+
+  // one row per product: its first action is the button, the other steps are links
   const items = [
-    ...inbox.reviews.map(r => ({ who: r.submitted_by, t: `${r.product} / ${r.title} v${r.version}`, s: `Submitted for review ${ago(r.at)}${r.assumptions ? ` - ${r.assumptions} assumption(s)` : ''}`, b: roleIs('approver') ? 'Approve' : 'Review', c: 'in_review', h: `#/products/${r.product_id}/${r.stage}` })),
-    ...inbox.questions.slice(0, 4).map(r => ({ who: 'AI', t: `${r.product} / ${r.stage}`, s: r.text, b: 'Answer', c: 'open', h: `#/products/${r.product_id}/${r.stage}` })),
-    ...inbox.stale.map(r => ({ who: '!', t: `${r.product} / ${r.title}`, s: 'Stale: upstream changed after approval. Regenerate and re-approve.', b: 'Regenerate', c: 'stale', h: `#/products/${r.product_id}/${r.stage}` })),
+    ...inbox.reviews.map(r => ({ id: r.product_id, name: r.product, step: r.title, kind: 'waiting for approval', b: roleIs('approver') ? 'Approve' : 'Review', h: `#/products/${r.product_id}/${r.stage}`, tip: `Submitted by ${r.submitted_by} ${ago(r.at)}` })),
+    ...inbox.questions.map(r => ({ id: r.product_id, name: r.product, step: r.stage, kind: 'question to answer', b: 'Answer', h: `#/products/${r.product_id}/${r.stage}`, tip: r.text })),
+    ...inbox.stale.map(r => ({ id: r.product_id, name: r.product, step: r.title, kind: 'out of date', b: 'Regenerate', h: `#/products/${r.product_id}/${r.stage}`, tip: 'An earlier step changed after approval. Regenerate and approve again.' })),
   ];
-  $('#await').innerHTML = items.slice(0, 5).map(i => `<div class="act">${avatar(i.who)}<div class="t"><b>${esc(i.t)}</b><span>${esc(i.s)}</span></div>${pill(i.c, i.b)}<button class="btn sm" data-h="${i.h}">Open</button></div>`).join('') || '<div class="empty">Nothing is waiting for you.</div>';
-  $$('#await [data-h]').forEach(b => b.onclick = () => ctx.go(b.dataset.h));
-  $('#act').innerHTML = notes.slice(0, 5).map(n => `<div>${esc(n.actor)}: ${esc(n.action.replace(/[._]/g, ' '))} ${esc(n.object_ref || '')}<small>${ago(n.at)}</small></div>`).join('') || '<p class="muted">No recent activity.</p>';
+  const groups = [...items.reduce((m, i) => m.set(i.id, [...(m.get(i.id) || []), i]), new Map()).values()];
+  const summary = g => [...new Set(g.map(i => i.kind))].map(k => {
+    const list = g.filter(i => i.kind === k), links = [...new Map(list.map(i => [i.h, i])).values()];
+    return `${list.length} ${k === 'question to answer' && list.length > 1 ? 'questions to answer' : k}: ${links.map(i => `<a href="${i.h}" title="${esc(i.tip)}">${esc(i.step)}</a>`).join(', ')}`;
+  }).join(' &middot; ');
+  $('#await').innerHTML = groups.map(g => `<div class="act">${avatar(g[0].name)}<div class="t"><b>${esc(g[0].name)} <span class="muted small" title="Owner">&middot; ${esc(prods.find(x => x.id === g[0].id)?.owner || 'no owner')}</span></b><span>${summary(g)}</span></div><a class="btn sm p pc-next" href="${g[0].h}" title="${esc(g[0].tip)}">${g[0].b}</a></div>`)
+    .join('') || '<div class="empty">Nothing needs action.</div>';
+  $('#act').innerHTML = notes.slice(0, 8).map(n => `<div>${esc(n.actor)}: ${esc(n.action.replace(/[._]/g, ' '))} ${esc(n.object_ref || '')}<small>${ago(n.at)}</small></div>`).join('') || '<p class="muted">No recent activity.</p>';
 
   const sel = new Set();
-  const filtered = () => prods.filter(p => {
-    if (view === 'mine' && p.owner !== S.user.username) return false;
-    if (view === 'attention' && !(p.blocking || p.stale || p.state === 'In review')) return false;
-    if (view === 'complete' && p.state !== 'Complete') return false;
-    if (plat && p.target_platform !== plat) return false;
-    return !text || (p.name + ' ' + p.owner + ' ' + p.target_platform).toLowerCase().includes(text.toLowerCase());
-  });
+  const filtered = () => prods.filter(p => VIEWS.find(v => v[0] === view)[2](p) && (!plat || p.target_platform === plat)
+    && (!text || (p.name + ' ' + p.owner + ' ' + p.target_platform).toLowerCase().includes(text.toLowerCase())));
+  const done = x => x.status === 'approved' || (x.status === 'locked' && !!x.approved_version);   // a frozen approved version also reads "locked"
+  const current = p => p.stages.findIndex(x => !done(x));
+  const progress = p => {
+    const i = current(p), seg = x => { const k = done(x) ? 'approved' : x.status === 'locked' || x.status === 'ready' ? '' : x.status; return `<i class="${esc(k)}" title="${esc(x.title)}: ${esc(k === 'stale' ? 'out of date' : k.replace('_', ' ') || 'not done')}"></i>`; };
+    return `<div class="small">${i < 0 ? 'All steps approved' : `Step ${i + 1} of ${p.stages.length} &middot; ${esc(p.stages[i].title)}`}</div><div class="pc-bar">${p.stages.map(seg).join('')}</div>`;
+  };
+  const rowMenu = (b, p) => popMenu(b, [{ label: 'Open product', run: () => ctx.go('#/products/' + p.id) }, { label: 'Engagement pack', run: () => ctx.go(`#/products/${p.id}/pack`) },
+    ...(isEditor() ? [{ label: 'Edit', run: async () => { if (await editProduct(p)) ctx.reload(); } }, { label: 'Delete', run: async () => { if (await deleteProduct(p)) ctx.reload(); } }] : [])]);
   const draw = () => {
-    $$('#views span').forEach(s => s.classList.toggle('on', s.dataset.v === view));
-    $$('.chip[data-p]').forEach(c => c.classList.toggle('on', c.dataset.p === plat));
+    $$('[data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-pressed', b.dataset.v === view); });
     const rows = filtered();
     $('#cnt').textContent = `${rows.length} of ${prods.length} products`;
-    if (!rows.length) { $('#list').innerHTML = `<div class="empty"><h3>${prods.length ? 'No products match this view' : 'No data products yet'}</h3><p>${prods.length ? 'Clear the filter or choose another view.' : 'Create your first data product to start the six-stage workflow.'}</p>${isEditor() && !prods.length ? '<button class="btn p" id="bNew2">Create your first data product</button>' : ''}</div>`; $('#bNew2') && ($('#bNew2').onclick = newProduct); return; }
+    if (!rows.length) { $('#list').innerHTML = `<div class="empty"><h3>${prods.length ? 'No products match this view' : 'No data products yet'}</h3><p>${prods.length ? 'Clear the search or choose another view.' : 'Create your first data product to start building.'}</p>${isEditor() && !prods.length ? '<button class="btn p" id="bNew2">Create your first data product</button>' : ''}</div>`; $('#bNew2') && ($('#bNew2').onclick = newProduct); return; }
     if (mode === 'board') {
-      const stages = ['intake', 'profiling', 'mapping', 'model', 'physical', 'build', 'contract'];
-      const col = p => { const i = p.stages.findIndex(s => s.status !== 'approved' && s.status !== 'locked'); return i < 0 ? 6 : i; };
-      $('#list').innerHTML = `<div style="display:grid;grid-template-columns:repeat(7,minmax(130px,1fr));gap:8px;padding:10px;overflow:auto">${stages.map((s, i) => `<div style="background:var(--bg);border-radius:8px;padding:6px;min-height:200px"><div class="bold small" style="padding:4px 6px">${i} ${esc(p0(s))}</div>${rows.filter(p => col(p) === i).map(p => `<div class="card" style="padding:8px;margin:0 0 6px;cursor:pointer" data-open="${p.id}"><b>${esc(p.name)}</b><div class="small muted">${esc(p.target_platform)} / ${esc(p.model_style)}</div>${pill(p.state.replace(' ', '-'), p.state)}${p.blocking ? `<div class="small" style="color:var(--red)">${p.blocking} blocking Q</div>` : ''}</div>`).join('')}</div>`).join('')}</div>`;
+      const titles = [...prods[0].stages.map(x => x.title), 'Done'];
+      const col = x => { const i = current(x); return i < 0 ? titles.length - 1 : i; };
+      $('#list').innerHTML = `<div style="display:grid;grid-template-columns:repeat(${titles.length},minmax(130px,1fr));gap:8px;padding:10px;overflow:auto">${titles.map((t, i) => `<div style="background:var(--bg);border-radius:8px;padding:6px;min-height:200px"><div class="bold small" style="padding:4px 6px">${esc(t)} <span class="muted">${rows.filter(x => col(x) === i).length}</span></div>${rows.filter(x => col(x) === i).map(x => `<div class="card" style="padding:8px;margin:0 0 6px;cursor:pointer" data-open="${x.id}"><b>${esc(x.name)}</b><div class="small muted">${esc(x.target_platform)} / ${esc(x.model_style)}</div>${pill(x.state.replace(' ', '-'), x.state)}${x.blocking ? `<div class="small" style="color:var(--red)">${x.blocking} blocking Q</div>` : ''}</div>`).join('')}</div>`).join('')}</div>`;
       $$('[data-open]').forEach(c => c.onclick = () => ctx.go('#/products/' + c.dataset.open));
       return;
     }
-    $('#list').innerHTML = `<table class="tbl"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Name</th><th>Platform</th><th>Style</th><th>Stage progress (0-6)</th><th>State</th><th>Reuse</th><th>PHI cols</th><th>Questions</th><th>Owner</th><th>Updated</th></tr></thead><tbody>${rows.map(p => `<tr class="r" data-id="${p.id}"><td data-stop><input type="checkbox" class="cb" data-id="${p.id}" ${sel.has(p.id) ? 'checked' : ''}></td><td><a class="n" href="#/products/${p.id}">${esc(p.name)}</a></td><td>${esc(p.target_platform)}</td><td>${esc(p.model_style)}</td><td>${seg(p.progress)}</td><td>${pill(p.state.replace(' ', '-'), p.state)}</td><td>${esc(p.reuse || '-')}</td><td>${p.phi_count || '-'}</td><td style="color:${p.blocking ? 'var(--red)' : 'inherit'}">${p.blocking ? p.blocking + ' blocking' : p.open_questions ? p.open_questions + ' open' : '-'}</td><td>${avatar(p.owner)}</td><td class="muted">${ago(p.updated_at)}</td></tr>`).join('')}</tbody></table>`;
+    $('#list').innerHTML = `<div style="overflow-x:auto"><table class="tbl pc-tbl"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Data product</th><th>Progress</th><th>State</th><th>Questions</th><th>Owner</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(p => `<tr class="r" data-id="${p.id}"><td data-stop><input type="checkbox" class="cb" data-id="${p.id}" aria-label="Select ${esc(p.name)}" ${sel.has(p.id) ? 'checked' : ''}></td><td><a class="n" href="#/products/${p.id}">${esc(p.name)}</a><div class="small muted">${esc(p.target_platform)} &middot; ${esc(p.model_style)}</div></td><td>${progress(p)}</td><td>${pill(p.state.replace(' ', '-'), p.state)}</td><td class="small" style="color:${p.blocking ? 'var(--red)' : 'inherit'}">${p.blocking ? p.blocking + ' blocking' : p.open_questions ? p.open_questions + ' open' : '<span class="muted">None</span>'}</td><td>${avatar(p.owner)}</td><td class="muted small">${ago(p.updated_at)}</td><td data-stop class="nowrap"><a class="btn sm pc-next" href="#/products/${p.id}">Open</a> <button class="btn sm" data-menu="${p.id}" title="Actions">&#8943;</button></td></tr>`).join('')}</tbody></table></div>`;
+    $$('[data-menu]').forEach(b => b.onclick = e => { e.stopPropagation(); rowMenu(b, prods.find(x => x.id === +b.dataset.menu)); });
     $$('#list tr.r').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-stop],a')) return; detail(+tr.dataset.id); });
     $$('.cb').forEach(c => c.onchange = () => { c.checked ? sel.add(+c.dataset.id) : sel.delete(+c.dataset.id); bulk(); });
     $('#all').onchange = e => { rows.forEach(p => e.target.checked ? sel.add(p.id) : sel.delete(p.id)); draw(); bulk(); };
   };
-  const p0 = s => ({ intake: 'Intake', profiling: 'Profiling', mapping: 'Mapping', model: 'Model', physical: 'Physical', build: 'Build', contract: 'Contract' }[s]);
   const bulk = () => { $('#bulk').classList.toggle('show', sel.size > 0); $('#bc').textContent = sel.size + ' selected'; };
   const detail = id => {
     const p = prods.find(x => x.id === id);
@@ -75,27 +79,31 @@ export default async function render(ctx) {
     d.innerHTML = `<div class="row"><h2 style="margin:0">${esc(p.name)}</h2><span class="sp"></span><a id="dc">Close</a></div><div class="muted" style="margin-bottom:8px">${esc(p.target_platform)} / ${esc(p.model_style)}</div>
       ${[['State', pill(p.state.replace(' ', '-'), p.state)], ['Open questions', `${p.open_questions} (${p.blocking} blocking)`], ['Tables', esc(p.reuse || '-')], ['PHI columns', p.phi_count], ['Owner', esc(p.owner)], ['Updated', ago(p.updated_at)]].map(([a, b]) => `<div class="dr-row"><span>${a}</span><span>${b}</span></div>`).join('')}
       <p style="margin:12px 0 6px" class="bold">Stages</p>${p.stages.map((s, i) => `<div class="dr-row"><span>${i} ${esc(s.title)}</span><span>${pill(s.status === 'ready' ? 'ready' : s.status, s.status === 'locked' ? 'Locked' : undefined)}</span></div>`).join('')}
-      <div style="margin-top:12px" class="row"><button class="btn p" id="dOpen">Open product</button><button class="btn" id="dPack">Engagement pack</button></div>`;
+      <div style="margin-top:12px" class="row"><button class="btn p" id="dOpen">Open product</button><button class="btn" id="dPack">Engagement pack</button>${isEditor() ? '<button class="btn" id="dEdit">Edit</button><button class="btn" id="dDel">Delete</button>' : ''}</div>`;
     d.classList.add('open');
     $('#dc').onclick = () => d.classList.remove('open');
     $('#dOpen').onclick = () => { d.classList.remove('open'); ctx.go('#/products/' + id); };
+    if ($('#dEdit')) $('#dEdit').onclick = async () => { d.classList.remove('open'); if (await editProduct(p)) ctx.reload(); };
+    if ($('#dDel')) $('#dDel').onclick = async () => { d.classList.remove('open'); if (await deleteProduct(p)) ctx.reload(); };
     $('#dPack').onclick = () => { d.classList.remove('open'); ctx.go(`#/products/${id}/pack`); };
   };
-  $$('#views span').forEach(s => s.onclick = () => { view = s.dataset.v; localStorage.pf_homeview = view; draw(); });
-  $$('.chip[data-p]').forEach(c => c.onclick = () => { plat = plat === c.dataset.p ? '' : c.dataset.p; draw(); });
+  $$('[data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; localStorage.pf_homeview = view; draw(); });
+  $('#fPlat').onchange = e => { plat = e.target.value; draw(); };
   $('#flt').oninput = e => { text = e.target.value; draw(); $('#flt').focus(); };
   $('#bMode').onclick = () => { mode = mode === 'table' ? 'board' : 'table'; localStorage.pf_homemode = mode; ctx.reload(); };
-  $('#bHelp').onclick = () => ctx.go('#/help/home');
+  $('#pHelp').onclick = () => ctx.go('#/help/home');
   $('#bClr').onclick = () => { sel.clear(); draw(); bulk(); };
   $('#bPin').onclick = async () => { for (const id of sel) { const p = prods.find(x => x.id === id); await act(() => api('/products/' + id, { method: 'PUT', body: { pinned: !p.pinned } })); } ctx.reload(); };
   const csv = rows => { const head = ['name', 'platform', 'style', 'state', 'reuse', 'phi_columns', 'open_questions', 'owner', 'updated']; const lines = [head.join(',')].concat(rows.map(p => [p.name, p.target_platform, p.model_style, p.state, p.reuse, p.phi_count, p.open_questions, p.owner, p.updated_at].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'products.csv'; a.click(); };
   $('#bExp').onclick = () => csv(filtered());
   $('#bCsv').onclick = () => csv(prods.filter(p => sel.has(p.id)));
+  if ($('#bDelSel')) $('#bDelSel').onclick = async () => { for (const id of [...sel]) { if (!(await deleteProduct(prods.find(x => x.id === id)))) break; sel.delete(id); } ctx.reload(); };
   async function newProduct() {
     const packs = await api('/templates');
+    const pls = (await api('/platforms')).platforms.filter(x => x.enabled);
     const r = await modal({
-      title: 'New data product', body: `<label class="f"><span>Name</span><input id="npn" placeholder="e.g. Readmissions"></label><label class="f"><span>Description</span><textarea id="npd" rows="2"></textarea></label>
-      <div class="grid g2" style="grid-template-columns:1fr 1fr"><label class="f"><span>Target platform</span><select id="npp"><option value="databricks">Databricks</option><option value="snowflake">Snowflake</option><option value="postgres">PostgreSQL / Redshift</option><option value="sqlite">Local demo (SQLite)</option></select></label>
+      title: 'New data product', body: `<label class="f"><span>Name</span><input id="npn" placeholder="e.g. Patient 360"></label><label class="f"><span>Description</span><textarea id="npd" rows="2"></textarea></label>
+      <div class="grid g2" style="grid-template-columns:1fr 1fr"><label class="f"><span>Target platform</span><select id="npp">${pls.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
       <label class="f"><span>Model style</span><select id="nps"><option value="kimball">Kimball (dimensional)</option></select></label></div>
       <label class="f"><span>Template pack</span><select id="npk">${packs.filter(p => p.valid).map(p => `<option value="${esc(p.id)}">${esc(p.name)} v${esc(p.version)}</option>`).join('')}</select></label>
       <p class="muted small">Data Vault 2.0, medallion and 3NF styles arrive in phase 2. See Help: Roadmap.</p>`,

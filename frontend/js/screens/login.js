@@ -3,7 +3,7 @@ import { S, api, esc, $, toast } from '../lib.js';
 export default async function render(ctx) {
   let demo = { users: [] };
   try { demo = await api('/demo-users'); } catch (e) { /* ignore */ }
-  ctx.main.innerHTML = `<div class="login"><h1>ProductForge</h1><p class="muted" style="margin-top:0">AI accelerator for data products</p>
+  ctx.main.innerHTML = `<div class="login"><img src="/static/img/productforge-icon.svg" alt="" width="64" height="64"><h1>ProductForge</h1><p class="muted" style="margin-top:0">AI accelerator for data products</p>
   <form id="lf"><label class="f"><span>Username</span><input id="u" autocomplete="username" autofocus></label>
   <label class="f"><span>Password</span><input id="p" type="password" autocomplete="current-password"></label>
   <div id="le" class="banner err hide"></div>

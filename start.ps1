@@ -1,5 +1,5 @@
 # Starts ProductForge. Usage: .\start.ps1 [-Port 8000]
-param([int]$Port = 8000)
+param([int]$Port = 8000, [switch]$Warehouses, [switch]$Demo)   # -Warehouses also installs the Snowflake and Databricks drivers
 Set-Location $PSScriptRoot
 
 function Find-Python {
@@ -24,7 +24,45 @@ if (-not (Test-Path $venvPy)) {
     & $exe @args2
     if (-not (Test-Path $venvPy)) { Write-Host "Could not create the virtual environment." -ForegroundColor Red; exit 1 }
 }
-& $venvPy -m pip install -q -r requirements.txt
+& $venvPy -m pip install -q --disable-pip-version-check -r requirements.txt
 if ($LASTEXITCODE -ne 0) { Write-Host "pip install failed (see above)." -ForegroundColor Red; exit 1 }
+if ($Warehouses) {
+    & $venvPy -m pip install -q -r requirements-warehouses.txt
+    if ($LASTEXITCODE -ne 0) { Write-Host "Could not install the warehouse drivers (see above)." -ForegroundColor Red; exit 1 }
+}
+# Port check. If an older ProductForge is still running on the port, stop it. If something else owns the port, use the next free one.
+function Get-PortOwner([int]$p) {
+    $c = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $c) { return $null }
+    $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)" -ErrorAction SilentlyContinue
+    return [pscustomobject]@{ Id = $c.OwningProcess; Cmd = "$($proc.CommandLine)" }
+}
+$owner = Get-PortOwner $Port
+if ($owner -and $owner.Cmd -match 'productforge\.main') {
+    Write-Host "An earlier ProductForge (process $($owner.Id)) is still running on port $Port. Stopping it." -ForegroundColor Yellow
+    Stop-Process -Id $owner.Id -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    $owner = Get-PortOwner $Port
+}
+while ($owner) {
+    Write-Host "Port $Port is used by another program (process $($owner.Id)). Trying $($Port + 1)." -ForegroundColor Yellow
+    $Port++
+    if ($Port -gt 8100) { Write-Host "No free port found between 8000 and 8100." -ForegroundColor Red; exit 1 }
+    $owner = Get-PortOwner $Port
+}
+# -Demo runs on a throwaway copy of the saved demo state. Without it, the app uses the data folder.
+if ($Demo) {
+    $master = Join-Path $PSScriptRoot 'demo-master'
+    $run = Join-Path $PSScriptRoot 'demo-run'
+    if (-not (Test-Path (Join-Path $master 'productforge.db'))) { Write-Host "No saved demo state yet. Start without -Demo and use 'Save as demo state'." -ForegroundColor Red; exit 1 }
+    if (Test-Path $run) { Remove-Item -LiteralPath $run -Recurse -Force -ErrorAction Stop }
+    Copy-Item -LiteralPath $master -Destination $run -Recurse -ErrorAction Stop
+    $env:PRODUCTFORGE_DATA = $run
+    $env:PRODUCTFORGE_DEMO_SESSION = '1'
+    Write-Host "DEMO SESSION: changes are temporary; nothing is sent to Databricks or GitHub." -ForegroundColor Cyan
+} else {
+    Remove-Item Env:PRODUCTFORGE_DEMO_SESSION -ErrorAction SilentlyContinue
+    if ($env:PRODUCTFORGE_DATA -like '*demo-run') { Remove-Item Env:PRODUCTFORGE_DATA }
+}
 Write-Host "ProductForge on http://localhost:$Port  (demo password for demo users: productforge)"
 & $venvPy -m uvicorn productforge.main:app --port $Port

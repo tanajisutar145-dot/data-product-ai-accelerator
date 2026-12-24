@@ -72,6 +72,15 @@ def generate(product, intake, profile, mapping, pack, answers):
         return out
 
     dims = [e for e in ents if e != fact_ent]
+    style = product.get("model_style") or "kimball"
+    if style in ("data_vault", "normalised"):
+        ctx = {"naming": naming, "ents": ents, "fact_ent": fact_ent, "dims": dims, "ds": ds_by_ent, "source_attrs": source_attrs}
+        entities, rels = (_vault if style == "data_vault" else _normalised)(ctx)
+        if style == "normalised":
+            for en in entities:
+                apply_pattern(en, "audit-columns", pack)
+        _set_grain_columns(entities)
+        return _refresh({"style": style, "pack": (pack or {}).get("id"), "entities": entities, "relationships": rels})
     for e in dims:
         d = ds_by_ent[e]
         name = f"{dim_p}{e}"
@@ -115,9 +124,220 @@ def generate(product, intake, profile, mapping, pack, answers):
         apply_pattern(en, "audit-columns", pack)
         if en["id"] == f"{dim_p}patient" and str(scd or "SCD2").upper().startswith("SCD2"):
             apply_pattern(en, "scd2", pack)
-    m = {"style": product.get("model_style", "kimball"), "pack": (pack or {}).get("id"), "entities": entities, "relationships": rels}
+    _set_grain_columns(entities)
+    return _refresh({"style": "kimball", "pack": (pack or {}).get("id"), "entities": entities, "relationships": rels})
+
+
+# ------------------------------------------------------------------ modelling strategies
+STRATEGIES = {
+    "kimball": {"label": "Kimball star schema", "types": ["fact", "dimension"],
+                "about": "Facts and dimensions joined by surrogate keys. Best for reporting and BI."},
+    "data_vault": {"label": "Data Vault 2.0", "types": ["hub", "link", "satellite"],
+                   "about": "Hubs hold business keys, links hold relationships, satellites hold history. Best for many sources and full audit."},
+    "normalised": {"label": "Normalised (3NF)", "types": ["table"],
+                   "about": "One table per entity with natural keys and foreign keys. Best for operational and integration layers."},
+}
+
+
+def _entity(name, label, typ, grain, desc, attrs, d, grain_columns=None):
+    e = {"id": name, "name": label, "physical_name": name, "layer": "gold", "type": typ, "grain": grain, "description": desc, "owner": "", "attributes": attrs, "patterns": [],
+         "decision": {"decision": d["decision"], "target_ref": d.get("target_ref"), "score": d.get("coverage", 0)}}
+    if grain_columns:
+        e["grain_columns"] = grain_columns
+    return e
+
+
+def _rel(src, dst, col, to_col=None):
+    return {"id": f"{src}->{dst}", "from": src, "to": dst, "cardinality": "many-to-one", "identifying": False, "join": [{"from": col, "to": to_col or col}]}
+
+
+def _vault(c):
+    """Data Vault 2.0: a hub per entity (business key), a satellite per entity (descriptive history) and a link per fact-to-dimension relationship."""
+    n = c["naming"]
+    hp, lp, sp, hk = n.get("hub_prefix", "hub_"), n.get("link_prefix", "lnk_"), n.get("satellite_prefix", "sat_"), n.get("hash_key_suffix", "_hk")
+    fact, dims, out, rels = c["fact_ent"], c["dims"], [], []
+
+    def audit(name):
+        return [_attr(name, "load_ts", "timestamp", False, "", "none", "Load timestamp (UTC)"), _attr(name, "record_source", "string", False, "", "none", "Source system name")]
+
+    for e in c["ents"]:
+        d = c["ds"][e]
+        hub, sat = f"{hp}{e}", f"{sp}{e}"
+        src = c["source_attrs"](hub, d)
+        bk = next((a for a in src if a["name"] == f"{e}_id"), None) or next((a for a in src if a["key_role"] == "business"), None) \
+            or _attr(hub, f"{e}_id", "string", False, "business", "none", f"Business key of {e}")
+        bk = dict(bk, key_role="business", nullable=False)
+        hub_attrs = [_attr(hub, f"{e}{hk}", "bigint", False, "primary", "none", f"Hash key of the {e} business key"), dict(bk, id=_aid(hub, bk["name"]))] + audit(hub)
+        out.append(_entity(hub, _cap(e) + " hub", "hub", f"one row per distinct {e} business key", f"Business key of {e}, loaded once.", hub_attrs, d, [bk["name"]]))
+        links = {f"{x}_id" for x in dims} if e == fact else set()
+        rest = [a for a in c["source_attrs"](sat, d) if a["name"] != bk["name"] and a["name"] not in links]
+        sat_attrs = ([_attr(sat, f"{e}{hk}", "bigint", False, "primary", "none", f"Hash key of the {e} hub"), dict(bk, id=_aid(sat, bk["name"]))]
+                     + [dict(a, key_role="", id=_aid(sat, a["name"])) for a in rest]
+                     + [_attr(sat, "hash_diff", "string", False, "", "none", "Hash of the descriptive columns, used to detect change"),
+                        _attr(sat, "load_ts", "timestamp", False, "primary", "none", "Load timestamp (UTC); part of the key"), _attr(sat, "record_source", "string", False, "", "none", "Source system name")])
+        out.append(_entity(sat, _cap(e) + " satellite", "satellite", f"one row per {e} per change (load_ts)", f"Descriptive attributes of {e} with full history.", sat_attrs, d, [f"{e}{hk}", "load_ts"]))
+        rels.append(_rel(sat, hub, f"{e}{hk}"))
+    if fact:
+        for e in dims:
+            name = f"{lp}{fact}_{e}"
+            attrs = [_attr(name, f"{fact}_{e}{hk}", "bigint", False, "primary", "none", f"Hash key of the {fact} and {e} pair"),
+                     _attr(name, f"{fact}{hk}", "bigint", False, "foreign", "none", f"Hash key of {hp}{fact}"), _attr(name, f"{e}{hk}", "bigint", False, "foreign", "none", f"Hash key of {hp}{e}")] + audit(name)
+            out.append(_entity(name, f"{_cap(fact)} to {_cap(e)} link", "link", f"one row per unique {fact} and {e} combination", f"Relationship between {fact} and {e}.", attrs, c["ds"][fact], [f"{fact}{hk}", f"{e}{hk}"]))
+            rels.append(_rel(name, f"{hp}{fact}", f"{fact}{hk}"))
+            rels.append(_rel(name, f"{hp}{e}", f"{e}{hk}"))
+    return out, rels
+
+
+def _normalised(c):
+    """Third normal form: one table per entity, natural keys, foreign keys from the main entity to the others."""
+    tp = c["naming"].get("table_prefix", "")
+    fact, dims, out, rels = c["fact_ent"], c["dims"], [], []
+    for e in c["ents"]:
+        d = c["ds"][e]
+        name = f"{tp}{e}"
+        attrs = c["source_attrs"](name, d)
+        pk = next((a for a in attrs if a["name"] == f"{e}_id"), None)
+        if pk:
+            pk.update(key_role="primary", nullable=False)
+        else:
+            attrs.insert(0, _attr(name, f"{e}_id", "integer", False, "primary", "none", f"Identifier of {e}"))
+        if e == fact:
+            for x in dims:
+                fk = next((a for a in attrs if a["name"] == f"{x}_id"), None)
+                if fk:
+                    fk["key_role"] = "foreign"
+                else:
+                    attrs.append(_attr(name, f"{x}_id", "integer", True, "foreign", "none", f"Foreign key to {tp}{x}"))
+                rels.append(_rel(name, f"{tp}{x}", f"{x}_id"))
+        out.append(_entity(name, _cap(e), "table", f"one row per {e}", f"{_cap(e)} table.", attrs, d, [f"{e}_id"]))
+    return out, rels
+
+
+def _set_grain_columns(entities):
+    """Default grain columns for a generated table: its business key, else its primary key."""
+    for e in entities:
+        if e.get("grain_columns"):
+            continue
+        bus = [a["name"] for a in e["attributes"] if a.get("key_role") == "business"]
+        pri = [a["name"] for a in e["attributes"] if a.get("key_role") == "primary"]
+        if bus or pri:
+            e["grain_columns"] = bus or pri
+
+
+def _refresh(m):
+    """Recompute everything that is derived from the model: validation, the grain check and the standards check."""
     m["validation"] = validate(m)
+    m["grain_check"] = grain_report(m)
+    pk = m.get("pack")
+    m["standards"] = standards_check(m, packs.get(pk) if pk else None)
     return m
+
+
+# ------------------------------------------------------------------ grain
+def _subject(grain):
+    t = re.match(r"\s*one row per\s+(?:distinct |unique )?(.+?)(?:\s+(?:per|of|for|and|in|by)\b.*)?\s*$", (grain or "").lower())
+    return re.sub(r"[^a-z0-9]+", "_", t.group(1)).strip("_") if t else ""
+
+
+def grain_report(m):
+    """One row per table: the stated grain, the columns that identify a row, how they relate to the primary key, and anything wrong."""
+    rows = []
+    for e in m["entities"]:
+        attrs = e["attributes"]
+        names = [a["name"] for a in attrs]
+        pk = [a["name"] for a in attrs if a.get("key_role") == "primary"]
+        bk = [a["name"] for a in attrs if a.get("key_role") == "business"]
+        fk = [a["name"] for a in attrs if a.get("key_role") == "foreign"]
+        gc = list(e.get("grain_columns") or [])
+        issues = []
+        if not e.get("grain"):
+            issues.append({"level": "error" if e["type"] == "fact" else "warn", "msg": "No grain statement. Say what one row means."})
+        miss = [c for c in gc if c not in names]
+        if miss:
+            issues.append({"level": "error", "msg": "Grain column(s) not in the table: " + ", ".join(miss)})
+        if not gc:
+            rel = "not declared"
+            if e.get("grain") and e["type"] in ("fact", "link"):
+                issues.append({"level": "warn", "msg": "No grain columns declared, so duplicates at this grain cannot be detected."})
+        elif miss:
+            rel = "unknown"
+        elif pk and set(gc) == set(pk):
+            rel = "same as the primary key"
+        elif pk and set(gc) > set(pk):
+            rel = "includes the primary key"
+        elif set(gc) & set(bk):
+            rel = "business key (the primary key is a surrogate)" if pk else "business key"
+        elif gc and set(gc) <= set(fk):
+            rel = "foreign keys"
+        else:
+            rel = "not a key"
+            issues.append({"level": "warn", "msg": "The grain columns are not a key, so rows may repeat at this grain."})
+        subj = _subject(e.get("grain")) if e["type"] not in ("link", "satellite") else ""
+        if subj and not miss:
+            pool = gc or (pk + bk + fk)
+            if not any(subj in c or c.rstrip("s") in subj or subj in c.replace("_", "") for c in pool):
+                issues.append({"level": "warn", "msg": f"The grain says one row per {subj.replace('_', ' ')}, but no key column is named after it."})
+        rows.append({"entity": e["id"], "table": e["physical_name"], "type": e["type"], "grain": e.get("grain", ""), "grain_columns": gc, "primary_key": pk, "business_key": bk,
+                     "relation": rel, "issues": issues, "ok": not issues})
+    return rows
+
+
+# ------------------------------------------------------------------ standards (the template pack's naming and pattern rules)
+SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def standards_check(m, pack):
+    """Check the model against the pack. Returns {"rules": [{id, text, failed}], "findings": [{rule, level, ref, msg, expected}]}."""
+    if not pack:
+        return {"rules": [], "findings": []}
+    n = pack.get("naming", {}) or {}
+    style = m.get("style", "kimball")
+    findings = []
+    rules = {}
+
+    def rule(rid, text):
+        rules.setdefault(rid, {"id": rid, "text": text, "failed": 0})
+
+    def fail(rid, ref, msg, expected=""):
+        rules[rid]["failed"] += 1
+        findings.append({"rule": rid, "level": "warn", "ref": ref, "msg": msg, "expected": expected})
+
+    prefixes = {"kimball": {"fact": n.get("fact_prefix", "fct_"), "dimension": n.get("dimension_prefix", "dim_")},
+                "data_vault": {"hub": n.get("hub_prefix", "hub_"), "link": n.get("link_prefix", "lnk_"), "satellite": n.get("sat_prefix", n.get("satellite_prefix", "sat_"))},
+                "normalised": {"table": n.get("table_prefix", "")}}.get(style, {})
+    suffix = {"kimball": n.get("surrogate_key_suffix", "_key"), "data_vault": n.get("hash_key_suffix", "_hk"), "normalised": "_id"}.get(style, "")
+    rule("naming.table_prefix", "Table names start with the pack prefix for their type: " + (", ".join(f"{t} = {p or '(none)'}" for t, p in prefixes.items()) or "none"))
+    rule("naming.case", "Table and column names are " + n.get("case", "snake_case") + " (lowercase letters, digits and underscores)")
+    rule("naming.key_suffix", f"Key columns end with '{suffix}'" if suffix else "Key columns follow the pack suffix")
+    req = [] if style == "data_vault" else list(n.get("required_patterns") or ["audit-columns"])
+    for pid in req:
+        rule(f"patterns.{pid}", f"Every table has the columns of the required pattern '{pid}'")
+    for e in m["entities"]:
+        pre = prefixes.get(e["type"])
+        if pre and not e["physical_name"].startswith(pre):
+            fail("naming.table_prefix", e["id"], f"{e['physical_name']} is a {e['type']} table and should start with '{pre}'", pre + "...")
+        if not SNAKE.match(e["physical_name"]):
+            fail("naming.case", e["id"], f"Table name '{e['physical_name']}' is not snake_case", "snake_case")
+        for a in e["attributes"]:
+            if not SNAKE.match(a["name"]):
+                fail("naming.case", a["id"], f"Column '{a['name']}' is not snake_case", "snake_case")
+        if suffix:
+            first = next((a for a in e["attributes"] if a.get("key_role") == "primary"), None)
+            if first and not first["name"].endswith(suffix) and not (style == "kimball" and first["type"] not in ("bigint", "integer")) and not (style == "normalised" and first["name"].endswith("_id")):
+                fail("naming.key_suffix", first["id"], f"Primary key '{first['name']}' should end with '{suffix}'", suffix)
+        for pid in req:
+            p = packs.pattern(pack, pid)
+            if not p or (p.get("applies_to") == "dimension" and e["type"] != "dimension"):
+                continue
+            missing = [c["name"] for c in p.get("adds_columns", []) if c["name"] not in {a["name"] for a in e["attributes"]}]
+            if missing:
+                fail(f"patterns.{pid}", e["id"], f"{e['physical_name']} is missing {', '.join(missing)} from the '{pid}' pattern", ", ".join(missing))
+    for r in m.get("relationships", []):
+        for j in r.get("join", []):
+            if suffix and style != "normalised" and not j["from"].endswith(suffix):
+                rule("naming.key_suffix", "")
+                fail("naming.key_suffix", r["id"], f"Foreign key '{j['from']}' should end with '{suffix}'", suffix)
+    return {"rules": list(rules.values()), "findings": findings}
 
 
 def apply_pattern(entity, pid, pack, params=None):
@@ -134,6 +354,65 @@ def apply_pattern(entity, pid, pack, params=None):
     if not any(x["id"] == pid for x in entity["patterns"]):
         entity["patterns"].append({"id": pid, "params": params or {}})
     return True
+
+
+# ------------------------------------------------------------------ design choices a person made in the Design panel
+def apply_design(m, design, pack):
+    """design = {"audit": bool, "entities": {id: {"history": "scd1"|"scd2", "grain": str, "columns": {name: {include, type, classification, key_role, on_change}}}}}.
+    Only what was changed is stored, so it can be applied again after the model is generated again."""
+    if not design:
+        return m
+    audit = design.get("audit")
+    for e in m["entities"]:
+        if audit is not None:
+            if audit:
+                apply_pattern(e, "audit-columns", pack)
+            else:
+                _drop_pattern(e, "audit-columns")
+        d = design.get("entities", {}).get(e["id"])
+        if not d:
+            continue
+        if d.get("history") and e["type"] == "dimension":
+            if d["history"] == "scd2":
+                apply_pattern(e, "scd2", pack)
+            else:
+                _drop_pattern(e, "scd2")
+        if d.get("grain"):
+            e["grain"] = d["grain"]
+        columns = d.get("columns") or {}
+        if columns:
+            keep, out = [], []
+            for a in e["attributes"] + e.get("excluded", []):
+                c = columns.get(a["name"], {})
+                for k in ("type", "classification", "on_change"):
+                    if c.get(k):
+                        a[k] = c[k]
+                if a["key_role"] in ("", "business") and c.get("key_role") is not None:
+                    a["key_role"] = c["key_role"]
+                wanted = c.get("include", a not in e.get("excluded", []))
+                (keep if wanted or a["key_role"] else out).append(a)
+            e["attributes"], e["excluded"] = keep, out
+    m["design"] = design
+    return _refresh(m)
+
+
+def _drop_pattern(entity, pid):
+    entity["attributes"] = [a for a in entity["attributes"] if a.get("pattern") != pid]
+    entity["patterns"] = [x for x in entity["patterns"] if x["id"] != pid]
+
+
+def merge_design(old, new):
+    out = {"entities": {}, **(old or {})}
+    if new.get("audit") is not None:
+        out["audit"] = bool(new["audit"])
+    for eid, d in (new.get("entities") or {}).items():
+        cur = out["entities"].setdefault(eid, {})
+        for k in ("history", "grain"):
+            if d.get(k):
+                cur[k] = d[k]
+        for name, c in (d.get("columns") or {}).items():
+            cur.setdefault("columns", {}).setdefault(name, {}).update(c)
+    return out
 
 
 def gap_check(model, mapping):
@@ -213,7 +492,7 @@ def apply_ops(model, ops):
                 raise ValueError("Pattern cannot be applied to this entity")
         else:
             raise ValueError(f"Unknown operation {k}")
-    m["validation"] = validate(m)
+    _refresh(m)
     return m
 
 
@@ -231,11 +510,9 @@ def validate(m):
             issues.append({"level": "error", "ref": e["id"], "msg": "Entity has no attributes"})
         if not any(a["key_role"] == "primary" for a in e["attributes"]):
             issues.append({"level": "error", "ref": e["id"], "msg": "No primary key"})
-        if e["type"] == "fact" and not e.get("grain"):
-            issues.append({"level": "error", "ref": e["id"], "msg": "Fact table needs a grain"})
-        for a in e["attributes"]:
-            if not re.match(r"^[a-z][a-z0-9_]*$", a["name"]):
-                issues.append({"level": "warn", "ref": a["id"], "msg": f"Name '{a['name']}' is not snake_case"})
+    for g in grain_report(m):
+        for i in g["issues"]:
+            issues.append({"level": i["level"], "ref": g["entity"], "msg": "Grain: " + i["msg"]})
     ids = {e["id"]: e for e in m["entities"]}
     for r in m["relationships"]:
         if r["from"] not in ids or r["to"] not in ids:

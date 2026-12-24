@@ -32,10 +32,27 @@ CREATE TABLE IF NOT EXISTS question(
   asked_of TEXT, answer_json TEXT, answered_by TEXT, answered_at TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS comment(
   id INTEGER PRIMARY KEY, product_id INTEGER, stage TEXT, element_ref TEXT, author TEXT, text TEXT, resolved INTEGER DEFAULT 0, created_at TEXT);
+CREATE TABLE IF NOT EXISTS domain_pack_item(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, pack_id TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL DEFAULT '',
+  added_by TEXT, added_at TEXT);
+CREATE TABLE IF NOT EXISTS git_repo(id INTEGER PRIMARY KEY, repo TEXT, base TEXT, token TEXT);
+CREATE TABLE IF NOT EXISTS git_push(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, release_no INTEGER, url TEXT, branch TEXT, pushed_by TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS hidden_file(
+  product_id INTEGER NOT NULL, stage TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(product_id, stage, name));
+CREATE TABLE IF NOT EXISTS release_check(
+  product_id INTEGER NOT NULL, release_no INTEGER NOT NULL, item TEXT NOT NULL, done_by TEXT, at TEXT, PRIMARY KEY(product_id, release_no, item));
+CREATE TABLE IF NOT EXISTS release_note(
+  product_id INTEGER NOT NULL, release_no INTEGER NOT NULL, item TEXT NOT NULL, note TEXT, by_user TEXT, at TEXT, PRIMARY KEY(product_id, release_no, item));
+CREATE TABLE IF NOT EXISTS todo(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, stage TEXT NOT NULL, text TEXT NOT NULL, created_by TEXT, at TEXT, done_by TEXT, done_at TEXT);
 CREATE TABLE IF NOT EXISTS approval(
   id INTEGER PRIMARY KEY, artifact_id INTEGER, approver TEXT, reason TEXT, signed_hash TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS deployment(
   id INTEGER PRIMARY KEY, product_id INTEGER, environment TEXT, mode TEXT, status TEXT, log_json TEXT, rollback_sql TEXT, created_by TEXT, at TEXT);
+CREATE TABLE IF NOT EXISTS release(
+  id INTEGER PRIMARY KEY, product_id INTEGER, release_no INTEGER, artifact_id INTEGER, state TEXT, listing_json TEXT, notes_md TEXT,
+  model_version INTEGER, build_version INTEGER, published_by TEXT, published_at TEXT, retired_by TEXT, retired_at TEXT);
 CREATE TABLE IF NOT EXISTS asset(
   id INTEGER PRIMARY KEY, type TEXT, name TEXT, platform TEXT, source TEXT, payload_json TEXT, version INTEGER DEFAULT 1, refreshed_at TEXT);
 CREATE TABLE IF NOT EXISTS audit_log(
@@ -103,7 +120,16 @@ def jl(s, default=None):
 def init():
     with _lock:
         db().executescript(SCHEMA)
+        try:
+            db().execute("ALTER TABLE release ADD COLUMN versions_json TEXT")      # which version of every stage a release was built from
+        except Exception:  # noqa
+            pass
+        try:
+            db().execute("ALTER TABLE data_product ADD COLUMN source_selection TEXT")   # what Source Discovery reads
+        except Exception:  # noqa
+            pass
         db().commit()
+        db().execute("UPDATE connection SET role='any' WHERE kind IN ('databricks','snowflake')")   # read or write is decided by how it is used
     if not q1("SELECT id FROM workspace"):
         x("INSERT INTO workspace(name,client,settings_json) VALUES(?,?,?)",
           ("Acme Health", "Acme Health Systems", jd(DEFAULT_SETTINGS)))

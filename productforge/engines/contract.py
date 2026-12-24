@@ -21,6 +21,9 @@ def defaults(product, intake, pack, answers):
     spec = (intake or {}).get("spec", {})
     cd = (pack or {}).get("contract", {})
     return {
+        "purpose": (product or {}).get("description") or spec.get("purpose", ""),
+        "support": "",
+        "access": "",
         "owner": answers.get("contract.owner", ""),
         "steward": answers.get("contract.steward", ""),
         "freshness": answers.get("contract.freshness") or spec.get("latency") or "daily",
@@ -34,9 +37,10 @@ def defaults(product, intake, pack, answers):
     }
 
 
-def build(product, model, physical, fields, version="1.0.0"):
+def build(product, model, physical, fields, version="1.0.0", quality=None):
     dp = re.sub(r"[^a-z0-9]+", "-", product["name"].lower()).strip("-")
     schema = []
+    qrules = [r for r in (quality or {}).get("rules", []) if r.get("status") != "rejected"]
     for e in model["entities"]:
         props = []
         for a in e["attributes"]:
@@ -47,22 +51,41 @@ def build(product, model, physical, fields, version="1.0.0"):
                 p["tags"] = [a["classification"].lower()]
             if a.get("derived"):
                 p["transformLogic"] = a["derived"]
+            rules = [_odcs_rule(r) for r in qrules if r["entity"] == e["physical_name"] and r.get("column") == a["name"]]
+            if rules:
+                p["quality"] = rules
             props.append(p)
-        schema.append({"name": e["physical_name"], "physicalName": e["physical_name"], "physicalType": "table", "description": e.get("description", ""), "properties": props})
+        item = {"name": e["physical_name"], "physicalName": e["physical_name"], "physicalType": "table", "description": e.get("description", ""), "properties": props}
+        trules = [_odcs_rule(r) for r in qrules if r["entity"] == e["physical_name"] and r["check"] in ("row_count", "freshness", "compare")]
+        if trules:
+            item["quality"] = trules
+        schema.append(item)
     fr = _iso_duration_days(fields.get("freshness"))
     doc = {
         "apiVersion": "v3.0.0", "kind": "DataContract", "id": f"urn:productforge:{dp}", "name": product["name"], "version": version, "status": "draft",
         "domain": fields.get("domain", ""), "dataProduct": product["name"], "tenant": "",
-        "description": {"purpose": product.get("description") or "", "usage": fields.get("permitted_use", ""), "limitations": fields.get("limitations", "")},
+        "description": {"purpose": fields.get("purpose") or product.get("description") or "", "usage": fields.get("permitted_use", ""), "limitations": fields.get("limitations", "")},
         "tags": fields.get("tags", []),
         "schema": schema,
+        **({"support": [{"channel": fields["support"], "description": "Where to report a problem."}]} if fields.get("support") else {}),
         "slaProperties": [{"property": "freshness", "value": fr["value"], "unit": fr["unit"], "description": f"Data is refreshed {fields.get('freshness', 'daily')}."},
                           {"property": "generalAvailability", "value": fields.get("availability", ""), "description": "Target availability."},
                           {"property": "retention", "value": fields.get("retention", ""), "description": "How long data is kept."}],
         "team": [t for t in ({"username": fields.get("owner", ""), "role": "owner"}, {"username": fields.get("steward", ""), "role": "steward"}) if t["username"]],
-        "customProperties": [{"property": "consumers", "value": fields.get("consumers", "")}, {"property": "generatedBy", "value": "ProductForge"}],
+        "customProperties": [{"property": "consumers", "value": fields.get("consumers", "")}, {"property": "generatedBy", "value": "ProductForge"}]
+                            + ([{"property": "howToGetAccess", "value": fields["access"]}] if fields.get("access") else []),
     }
     return doc
+
+
+def _odcs_rule(r):
+    """A data quality rule in the ODCS vocabulary. Checks without a library name become descriptive custom rules."""
+    p = r.get("params") or {}
+    base = {"description": r.get("rationale", ""), "dimension": r.get("dimension", ""), "severity": "error" if r.get("severity") == "error" else "warning"}
+    lib = {"not_null": {"rule": "nullValues", "mustBe": 0}, "unique": {"rule": "duplicateValues", "mustBe": 0}, "row_count": {"rule": "rowCount", "mustBeGreaterOrEqualTo": p.get("min", 1)}}
+    if r["check"] in lib:
+        return {**base, "type": "library", **lib[r["check"]]}
+    return {**base, "type": "custom", "engine": "productforge", "implementation": {"check": r["check"], **p}}
 
 
 def to_yaml(doc):

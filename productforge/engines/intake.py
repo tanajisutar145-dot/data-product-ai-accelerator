@@ -36,6 +36,24 @@ def parse_document(name, data: bytes):
     return out
 
 
+def summarize(spec, paras):
+    """Plain-language summary of a requirement document. Offline: built from the extracted spec, no LLM."""
+    bullets = []
+    if spec.get("purpose"):
+        bullets.append(("Purpose", spec["purpose"]))
+    if spec.get("entities"):
+        bullets.append(("Business entities", ", ".join(spec["entities"])))
+    if spec.get("kpis"):
+        bullets.append(("Measures", "; ".join(k["name"] + (f" ({k['definition'][:90]})" if k.get("definition") else "") for k in spec["kpis"][:6])))
+    for key, label in (("grain", "Grain"), ("consumers", "Consumers"), ("latency", "Refresh"), ("retention", "Retention"), ("sensitivity", "Sensitivity")):
+        if spec.get(key):
+            bullets.append((label, spec[key]))
+    gaps = [lab for k, lab in (("grain", "grain"), ("retention", "retention"), ("consumers", "consumers"), ("latency", "refresh"), ("sensitivity", "sensitivity")) if not spec.get(k)]
+    head = f"{len(paras)} paragraph(s) read. " + (f"Not stated in the document: {', '.join(gaps)}. The AI asks about these." if gaps else "All key items were found.")
+    text = re.sub(r"^#+\s*[^\n]*\n?", "", (spec.get("purpose") or (paras[0]["text"] if paras else "")).strip())[:400]
+    return {"text": text, "headline": head, "bullets": [{"label": a, "value": b} for a, b in bullets], "gaps": gaps}
+
+
 def _find(paras, pattern, flags=re.I):
     for p in paras:
         m = re.search(pattern, p["text"], flags)
@@ -49,13 +67,18 @@ def extract(paras, pack):
     text_by_id = {p["id"]: p["text"] for p in paras}
     cites, conf = {}, {}
     spec = {"purpose": "", "entities": [], "kpis": [], "grain": "", "consumers": "", "latency": "", "retention": "",
-            "sensitivity": "", "assumptions": []}
+            "sensitivity": "", "assumptions": [], "objective": "", "stories": [], "nfr": {}, "acceptance": []}
 
     # purpose: first paragraph under a Purpose/Summary heading, else first long paragraph
     for i, p in enumerate(paras):
-        if re.match(r"^#*\s*(purpose|summary|overview|background)\b", p["text"], re.I) and i + 1 < len(paras):
-            spec["purpose"], cites["purpose"] = paras[i + 1]["text"], paras[i + 1]["id"]
-            break
+        if re.match(r"^#*\s*(purpose|summary|overview|background)\b", p["text"], re.I):
+            body = p["text"].split("\n", 1)[1].strip() if "\n" in p["text"] else ""
+            if body:                                   # heading and text in the same block
+                spec["purpose"], cites["purpose"] = body, p["id"]
+                break
+            if i + 1 < len(paras):
+                spec["purpose"], cites["purpose"] = paras[i + 1]["text"], paras[i + 1]["id"]
+                break
     if not spec["purpose"]:
         for p in paras:
             if len(p["text"]) > 60 and not p["text"].startswith("#"):
@@ -117,7 +140,61 @@ def extract(paras, pack):
     p, m = _find(paras, r"\b(PHI|protected health information|PII|personal(?:ly identifiable)? information|sensitive)\b")
     if m:
         spec["sensitivity"], cites["sensitivity"] = "PHI" if "phi" in m.group(0).lower() or "health" in m.group(0).lower() else "PII", p["id"]
+    extract_sections(paras, spec, cites)
     return {"spec": spec, "cites": cites, "text_by_id": text_by_id}
+
+
+_HEAD = r"^#*\s*(?:{})\b[^\n]*"
+
+
+def _section(paras, names):
+    """Text under a heading such as 'Business objective': (text, paragraph id). The heading and its text may share a block or be two blocks."""
+    for i, p in enumerate(paras):
+        if re.match(_HEAD.format(names), p["text"], re.I):
+            body = p["text"].split("\n", 1)[1].strip() if "\n" in p["text"] else ""
+            if body:
+                return body, p["id"]
+            if i + 1 < len(paras):
+                return paras[i + 1]["text"], paras[i + 1]["id"]
+    return "", None
+
+
+_STORY = re.compile(r"\bAs an? ([^,.\n]{2,60}?),?\s+I\s+(?:want|need|would like|can)\s+(?:to\s+)?(.+?)(?:,?\s+so\s+that\s+(.+?))?(?=\.\s|\.$|\n|$)", re.I)
+_NFR = {  # field -> pattern. The matching sentence is kept as the value.
+    "availability": r"[^.\n]*\b\d{2,3}(?:\.\d+)?\s*%\s*(?:availability|uptime|available)[^.\n]*",
+    "performance": r"[^.\n]*\b(?:within|under|less than|in)\s+\d+\s*(?:ms|milliseconds?|seconds?|minutes?)\b[^.\n]*",
+    "volume": r"[^.\n]*\b\d[\d,.]*\s*(?:million|billion|thousand|k|m|rows|records|events|gb|tb)\b[^.\n]*",
+    "security": r"[^.\n]*\b(?:role[- ]based|rbac|row[- ]level|encrypt\w*|mask\w*|least privilege|audit)\b[^.\n]*",
+}
+
+
+def extract_sections(paras, spec, cites):
+    """Business objective, user stories, non-functional requirements and acceptance criteria."""
+    body, pid = _section(paras, r"business objectives?|objectives?|goals?|business goals?|outcomes?|benefits?")
+    if body:
+        spec["objective"], cites["objective"] = body, pid
+    n = 0
+    for p in paras:
+        for m in _STORY.finditer(p["text"]):
+            n += 1
+            spec["stories"].append({"id": f"s{n}", "role": m.group(1).strip(), "goal": m.group(2).strip().rstrip(","), "benefit": (m.group(3) or "").strip(),
+                                    "priority": "Should", "acceptance": [], "cite": p["id"]})
+    for p in paras:                                     # "Given ... When ... Then ..." lines belong to the story that comes just before them
+        for line in re.findall(r"(?im)^\W*(given\b.+)$", p["text"]):
+            (spec["stories"][-1]["acceptance"] if spec["stories"] else spec["acceptance"]).append(line.strip())
+    body, pid = _section(paras, r"acceptance criteria|definition of done|success criteria")
+    if body:
+        items = [re.sub(r"^\W+", "", ln).strip() for ln in body.splitlines() if re.sub(r"^\W+", "", ln).strip()]
+        spec["acceptance"] = list(dict.fromkeys(spec["acceptance"] + items))[:20]
+        cites["acceptance"] = pid
+    for field, pat in _NFR.items():
+        for p in paras:
+            m = re.search(pat, p["text"], re.I)
+            if m:
+                spec["nfr"][field] = m.group(0).strip()[:200]
+                cites.setdefault("nfr", p["id"])
+                break
+    return spec
 
 
 def gap_check(spec, pack):

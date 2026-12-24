@@ -34,13 +34,19 @@ export async function act(fn, okMsg) {
   try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, 'err'); return undefined; }
 }
 
-export function modal({ title, body, buttons = [{ label: 'Close', value: null }], wide = false, onMount }) {
+export function modal({ title, body, buttons = [{ label: 'Close', value: null }], wide = false, xl = false, onMount, beforeClose }) {
   return new Promise(resolve => {
     const ov = document.createElement('div');
     ov.className = 'overlay';
-    ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="mb">${body}</div><div class="mf">${buttons.map((b, i) => `<button class="btn ${b.primary ? 'p' : ''} ${b.danger ? 'd' : ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
-    const done = v => { ov.remove(); document.removeEventListener('keydown', key); resolve(v); };
-    const key = e => { if (e.key === 'Escape') done(null); };
+    ov.innerHTML = `<div class="modal ${xl ? 'xl' : wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="mb">${body}</div><div class="mf">${buttons.map((b, i) => `<button class="btn ${b.primary ? 'p' : ''} ${b.danger ? 'd' : ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+    let closing = false;
+    const done = async v => {
+      if (closing) return;
+      closing = true;
+      if (beforeClose && !(await beforeClose(v))) { closing = false; return; }
+      ov.remove(); document.removeEventListener('keydown', key); resolve(v);
+    };
+    const key = e => { if (e.key === 'Escape' && [...document.querySelectorAll('.overlay')].pop() === ov) { e.stopImmediatePropagation(); done(null); } };
     document.addEventListener('keydown', key);
     ov.addEventListener('mousedown', e => { if (e.target === ov) done(null); });
     ov.querySelectorAll('.mf button').forEach(b => b.addEventListener('click', () => {
@@ -57,9 +63,9 @@ export function modal({ title, body, buttons = [{ label: 'Close', value: null }]
 export const confirmBox = (title, text, label = 'Confirm', danger = false) =>
   modal({ title, body: `<p>${text}</p>`, buttons: [{ label: 'Cancel', value: false }, { label, value: true, primary: !danger, danger }] });
 
-export async function ask(title, label, { value = '', required = true, textarea = false, placeholder = '', okLabel = 'OK', help = '' } = {}) {
+export async function ask(title, label, { value = '', required = true, textarea = false, placeholder = '', okLabel = 'OK', help = '', wide = false, rows = 4 } = {}) {
   const r = await modal({
-    title, body: `<label class="f"><span>${esc(label)}</span>${textarea ? `<textarea rows="4" id="askv" placeholder="${esc(placeholder)}">${esc(value)}</textarea>` : `<input id="askv" value="${esc(value)}" placeholder="${esc(placeholder)}">`}</label>${help ? `<div class="muted small">${help}</div>` : ''}`,
+    wide, title, body: `<label class="f"><span>${esc(label)}</span>${textarea ? `<textarea rows="${rows}" id="askv" style="width:100%;${wide ? 'min-height:55vh;font-family:inherit;line-height:1.5' : ''}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>` : `<input id="askv" value="${esc(value)}" placeholder="${esc(placeholder)}">`}</label>${help ? `<div class="muted small">${help}</div>` : ''}`,
     buttons: [{ label: 'Cancel', value: null }, { label: okLabel, primary: true, collect: o => { const v = $('#askv', o).value.trim(); if (required && !v) { $('#askv', o).focus(); return undefined; } return { v }; } }],
   });
   return r ? r.v : null;
@@ -79,7 +85,7 @@ export const when = iso => (iso || '').replace('T', ' ').replace('Z', '');
 export const LABEL = { draft: 'Draft', edited: 'Edited', in_review: 'In review', approved: 'Approved', locked: 'Locked', stale: 'Stale', ready: 'Ready', 'locked_stage': 'Locked' };
 export const pill = (cls, text) => `<span class="pill ${esc(String(cls).replace(' ', '-'))}">${esc(text ?? LABEL[cls] ?? cls)}</span>`;
 export const stateChip = st => pill(st, LABEL[st] || st);
-export const seg = states => `<span class="seg" title="Stage progress 0-6">${states.map(s => `<i class="${s === 'ready' ? '' : s}"></i>`).join('')}</span>`;
+export const seg = states => `<span class="seg" title="Stage progress 0-7">${states.map(s => `<i class="${s === 'ready' ? '' : s}"></i>`).join('')}</span>`;
 const COLORS = ['#1F3A5F', '#6B5BA8', '#0E8F8A', '#C8473F', '#3C9D5D', '#E8833A'];
 export function avatar(name) {
   const n = name || '?';
@@ -130,3 +136,29 @@ export const codeBlock = (text, hl = true) => `<pre class="code">${hl ? highligh
 
 // Debounce helper
 export const debounce = (fn, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+// Shown while files are generated: covers the page (no second click) and says what is being worked on.
+// The steps are a guide to what happens, not live progress, so the last one stays until the work ends.
+export const WORK_STEPS = {
+  intake: ['Reading your documents', 'Picking out requirements', 'Checking for gaps'],
+  sources: ['Reading table and column details', 'Tagging sensitive data', 'Matching your entities to source tables', 'Finding relationships between tables'],
+  model: ['Designing entities', 'Setting keys and history', 'Drawing relationships'],
+  quality: ['Choosing quality rules', 'Setting severity and thresholds', 'Writing the rule files'],
+  contract: ['Listing fields', 'Adding quality and access terms', 'Writing the data contract'],
+  build: ['Writing table scripts', 'Writing data pipelines', 'Adding quality checks'],
+  publish: ['Collecting approved files', 'Preparing the release pack'],
+  bundle: ['Writing the bundle files', 'Waiting for Databricks'],
+};
+
+export async function working(title, stage, fn) {
+  const steps = WORK_STEPS[stage] || ['Generating files'], from = Date.now(), busy = document.createElement('div');
+  busy.className = 'overlay';
+  busy.innerHTML = `<div class="busy" role="status" aria-live="polite"><i class="spin"></i><div><b>ProductForge AI Agent is working...</b><div class="small muted">${esc(title)} <span></span></div><div class="busy-step">${esc(steps[0])}...</div></div></div>`;
+  document.body.appendChild(busy);
+  const tick = setInterval(() => {
+    const sec = Math.round((Date.now() - from) / 1000);
+    busy.querySelector('span').textContent = `- ${sec}s`;
+    busy.querySelector('.busy-step').textContent = `${steps[Math.min(steps.length - 1, Math.floor(sec / 3))]}...`;
+  }, 1000);
+  try { return await fn(); } finally { clearInterval(tick); busy.remove(); }
+}

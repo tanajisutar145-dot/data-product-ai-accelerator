@@ -1,35 +1,83 @@
-import { S, api, esc, $, $$, act, toast, modal, ask, confirmBox, pill, ago, when, roleIs } from '../../lib.js';
+// Stage 5: Build. One approval. Tabs: Design input, Physical data model, Data pipeline, Generated files, Deployment bundle. Deploying and running happen on the platform.
+// All generated files are listed on Overview; a button on another tab opens its file in a popup.
+import { esc, $, $$, confirmBox } from '../../lib.js';
+import { mountFiles, openFiles } from '../../files-dialog.js';
+import * as T from './tables.js';
+import * as P from './pipelines.js';
+import * as BD from './build-design.js';
+import * as DB from './deploy-bundle.js';
 
-export const exportFormats = [['Build plan (JSON)', 'json']];
-export const generateLabel = 'Create deployment plan';
-export const emptyText = 'Create a deployment plan from the approved DDL. The plan shows what would be created or altered in the target. Nothing is changed until an Approver enables the environment and you deploy.';
-let env = 'dev';
+export const exportFormats = [['Whole build stack (ZIP)', 'zip'], ['DDL script (.sql)', 'ddl'], ['Build (JSON)', 'json']];
+export const generateLabel = 'Generate build';
+export const emptyText = 'The AI creates the tables for your platform (DDL with a rollback script), maps every source column to them and writes the load code, the quality checks and the tests. You review all of it together, approve once, then sync the files to Git.';
+export const sections = [['design', 'Design input'], ['tables', 'Physical data model'], ['pipelines', 'Data pipeline'], ['overview', 'Generated files'], ['bundle', 'Deployment bundle']];
+export const noFilesTab = true;                       // files live inside each tab
+let sec = sessionStorage.getItem('pf_build_tab');
+if (!sections.some(s => s[0] === sec)) sec = 'design';
+export const section = () => sec;
+export const setSection = k => { sec = k; sessionStorage.setItem('pf_build_tab', k); };
 
-export function center(st) {
-  const b = st.content, d = st.d;
-  const dry = b.dry_run;
-  const envRow = d.environments.find(e => e.name === env);
-  const physOK = true;
-  return `<div class="row wrap" style="margin-bottom:10px"><h2 style="margin:0">Environments</h2><span class="muted small">Dry-run is the default. Deploy needs: approved DDL, approved build plan, a passing dry-run of this exact DDL, and an environment enabled by an Approver.</span></div>
-  <table class="tbl"><thead><tr><th>Environment</th><th>Target</th><th>Enabled by</th><th>Status</th><th></th></tr></thead><tbody>${d.environments.map(e => `<tr class="${e.name === env ? 'sel' : ''}"><td class="bold"><label><input type="radio" name="env" value="${e.name}" ${e.name === env ? 'checked' : ''}> ${esc(e.name)}</label></td><td>${esc(e.connection_name || 'not configured')}</td><td>${e.enabled ? `${esc(e.enabled_by)} <span class="muted small">${ago(e.enabled_at)}: ${esc(e.reason || '')}</span>` : '<span class="muted">not enabled</span>'}</td><td>${e.enabled ? pill('ok', 'Enabled') : pill('neutral', 'Disabled')}</td><td class="nowrap">${roleIs('approver') ? (e.enabled ? `<button class="btn sm" data-dis="${e.name}">Disable</button>` : (e.connection_id ? `<button class="btn sm p" data-en="${e.name}">Enable</button>` : '')) : (!e.enabled && e.connection_id && st.editable ? '<span class="muted small">Ask an Approver to enable</span>' : '')}</td></tr>`).join('')}</tbody></table>
-  <div class="card" style="margin-top:12px"><h3>Plan for ${esc(env)} ${pill('neutral', b.plan && b.plan.environment === env ? 'current' : 'run dry-run to refresh')}<span>${st.editable ? `<button class="btn" id="bDry">Run dry-run</button> <button class="btn o" id="bDeploy">Deploy to ${esc(env)}</button>` : ''}</span></h3><div class="pad">
-    ${b.plan ? `<table class="tbl"><thead><tr><th>Object</th><th>Plan</th><th>Detail</th></tr></thead><tbody>${b.plan.items.map(i => `<tr><td class="bold">${esc(i.name)}</td><td>${pill(i.plan === 'create' ? 'create' : i.plan === 'alter' ? 'extend' : i.plan === 'unchanged' ? 'reuse' : 'failed', i.plan)}</td><td class="muted">${esc(i.detail)}</td></tr>`).join('')}</tbody></table><p class="muted small">Target: ${esc(b.plan.target)} &middot; ${b.plan.counts.create} to create, ${b.plan.counts.alter} to alter, ${b.plan.counts.unchanged} unchanged, 0 drops.</p>` : ''}
-    ${dry ? `<div class="banner ${dry.status === 'ok' ? 'ok' : 'err'}"><b>Dry-run ${dry.status === 'ok' ? 'passed' : 'failed'}</b> ${ago(dry.at)}. The DDL was executed inside a transaction and rolled back.</div>${dry.results.filter(r => !r.ok).map(r => `<div class="small mono" style="color:var(--red)">${esc(r.sql.slice(0, 120))}: ${esc(r.error)}</div>`).join('')}` : '<p class="muted">No dry-run yet for this version.</p>'}</div></div>
-  <div class="card"><h3>Deployments</h3><table class="tbl"><thead><tr><th>When</th><th>Env</th><th>Mode</th><th>Status</th><th>By</th><th></th></tr></thead><tbody>${d.deployments.map(x => `<tr><td class="muted">${when(x.at)}</td><td>${esc(x.environment)}</td><td>${esc(x.mode)}</td><td>${pill(x.status === 'ok' ? 'ok' : 'failed', x.status)}</td><td>${esc(x.created_by)}</td><td>${x.mode === 'deploy' && st.editable ? `<button class="btn sm" data-rb="${x.id}">Roll back</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No runs yet.</td></tr>'}</tbody></table></div>`;
+// The groups offered on Overview.
+const TABLE_FILES = ['tables.yaml', 'ddl.sql', 'rollback.sql', 'deploy.sql'];
+const isOrch = n => n === 'pipeline-manifest.yaml' || n.startsWith('orchestration/') || n === 'schedule.txt';
+const GROUPS = [['all', 'All files', () => true], ['tables', 'Tables', n => TABLE_FILES.includes(n)], ['pipelines', 'Pipeline code', n => !TABLE_FILES.includes(n) && n !== 'plan.json' && !isOrch(n)],
+  ['orch', 'Orchestration', isOrch]];
+let group = 'all';
+
+// The Tables and Pipelines screens were written for stages of their own, so they get their part of the content as if it were the whole.
+const sub = st => ({ ...st, content: sec === 'tables' || sec === 'pipelines' ? st.content[sec] : st.content });
+
+// One line that says what the build holds.
+function status(st) {
+  const c = st.content, todo = c.pipelines.mappings.reduce((a, x) => a + x.todo, 0);
+  const bit = (t, tone) => `<span class="small" ${tone ? `style="color:var(--${tone})"` : ''}>${t}</span>`;
+  const parts = [bit(`${c.tables.objects.length} tables`), bit(`${c.pipelines.files.length} files`)];
+  if (todo) parts.push(bit(`${todo} TODO`, 'orange'));
+  return `<div class="row wrap" style="gap:6px 10px;margin:2px 0 10px">${parts.join('<span class="muted">&middot;</span>')}</div>`;
 }
 
-export function bind(st) {
-  $$('input[name=env]').forEach(r => r.onchange = () => { env = r.value; st.ctx.reload(); });
-  $$('[data-en]').forEach(b => b.onclick = async () => { const r = await ask(`Enable ${b.dataset.en}`, 'Reason (recorded in the audit log)', { textarea: true, okLabel: 'Enable', help: 'Enabling lets Architects deploy DDL to this environment.' }); if (r && await act(() => api(`/environments/${b.dataset.en}/enable`, { method: 'POST', body: { reason: r } }), 'Environment enabled')) st.reload(); });
-  $$('[data-dis]').forEach(b => b.onclick = async () => { if (await act(() => api(`/environments/${b.dataset.dis}/disable`, { method: 'POST' }), 'Environment disabled')) st.reload(); });
-  if ($('#bDry')) $('#bDry').onclick = async () => { toast('Running dry-run...'); const r = await act(() => api(`/products/${st.pid}/build/dry-run`, { method: 'POST', body: { env } })); if (r) { toast(r.result.status === 'ok' ? 'Dry-run passed' : 'Dry-run failed', r.result.status === 'ok' ? '' : 'err'); st.reload(); } };
-  if ($('#bDeploy')) $('#bDeploy').onclick = async () => {
-    const c = st.content.plan ? st.content.plan.counts : { create: 0, alter: 0 };
-    const ok = await modal({ title: `Deploy to ${env}?`, body: `<p>This runs DDL on <b>${esc(st.content.plan?.target || env)}</b>: ${c.create} table(s) created, ${c.alter} altered, no drops.</p><p>A rollback script is saved with the deployment.</p><label class="f"><span>Type the environment name (<b>${esc(env)}</b>) to confirm</span><input id="cf"></label>`, buttons: [{ label: 'Cancel', value: false }, { label: 'Deploy', danger: true, collect: o => $('#cf', o).value.trim() === env ? true : undefined }] });
-    if (!ok) return;
-    toast('Deploying...');
-    const r = await act(() => api(`/products/${st.pid}/build/deploy`, { method: 'POST', body: { env } }), 'Deployed. Objects verified in the target.');
-    if (r) st.reload();
+const filesHost = (title, hint) => `<div class="row" style="margin:18px 0 6px"><h3 style="margin:0">${title}</h3><span class="muted small">${hint}</span></div><div id="bfHost"></div>`;
+
+function overview(st) {
+  const c = st.content, names = c.pipelines.files.map(f => f.name).concat(['tables.yaml', 'ddl.sql', 'rollback.sql', 'deploy.sql', 'plan.json', 'source-to-target.yaml']);
+  const n = f => names.filter(f).length;
+  return `<div class="row wrap" style="gap:8px;margin-bottom:4px">${GROUPS.map(([k, l, f]) => `<span class="chip ${group === k ? 'on' : ''}" data-g="${k}">${l} <span class="muted">${n(f)}</span></span>`).join('')}</div>`
+    + filesHost('Generated files', 'Pick a file to read it. You can edit, validate and save it here, or press Export for the whole stack as a ZIP.');
+}
+
+export function center(st) {
+  if (sec === 'design') return BD.view(st);
+  if (sec === 'bundle') return DB.view(st);
+  const head = status(st);
+  if (sec === 'overview') return head + overview(st);
+  return head + ({ tables: T, pipelines: P })[sec].center(sub(st));
+}
+
+let onOpen = null;
+export async function bind(st) {
+  if (sec === 'design') return BD.bind(st);
+  if (sec === 'bundle') return DB.bind(st);
+  if (sec !== 'overview') await ({ tables: T, pipelines: P })[sec].bind(sub(st));
+  if (sec === 'overview') {
+    const mount = async () => { st.files = await mountFiles($('#bfHost'), st, null, '64vh', (GROUPS.find(g => g[0] === group) || GROUPS[0])[2]); };
+    await mount();
+    $$('[data-g]').forEach(e => e.onclick = async () => {
+      if (st.files && st.files.dirty() && !(await confirmBox('Discard your changes?', 'The open file has changes that are not saved.', 'Discard', true))) return;
+      group = e.dataset.g; $$('[data-g]').forEach(x => x.classList.toggle('on', x === e)); await mount();
+    });
+  }
+  // buttons on the tabs ask for a file: show it in a popup, or go to the list on Overview
+  if (onOpen) window.removeEventListener('pf-open-file', onOpen);
+  onOpen = ev => {
+    if (ev.detail) openFiles(st, ev.detail);
+    else { setSection('overview'); st.ctx.reload(); }
   };
-  $$('[data-rb]').forEach(b => b.onclick = async () => { if (await confirmBox('Roll back this deployment?', 'Runs the saved rollback script against the target.', 'Roll back', true) && await act(() => api(`/deployments/${b.dataset.rb}/rollback`, { method: 'POST' }), 'Rolled back')) st.reload(); });
+  window.addEventListener('pf-open-file', onOpen);
+}
+
+// Problems for the To do box. A file named by a problem opens; anything else is fixed in the mapping.
+export const todos = st => (st.content.pipelines.validation || []).map(v => ({ level: v.level, ref: v.where, msg: v.message }));
+export function openTodo(ref, st) {
+  openFiles(st, st.content.pipelines.files.some(f => f.name === ref) ? ref : 'source-to-target.yaml');
+  return true;
 }

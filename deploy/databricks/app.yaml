@@ -1,0 +1,10 @@
+# Databricks Apps: copy the project folder to the workspace and create an app from it.
+# See deploy/README.md. Keep this file in the project root when you deploy (copy it up one level).
+command: ["python", "run.py"]
+env:
+  # Where the app keeps its database and files. Point it at a Unity Catalog volume so it survives restarts.
+  - name: PRODUCTFORGE_DATA
+    value: "/Volumes/main/productforge/app_data"
+  # Optional: let the app use a warehouse as the target. The app's own credentials come from the app's service principal.
+  # - name: DATABRICKS_HOST
+  #   value: "https://<workspace>.cloud.databricks.com"

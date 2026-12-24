@@ -34,15 +34,18 @@ with TestClient(app) as c:
     print("  open q:", [(q["source_key"], q["severity"]) for q in r.json()["questions"]])
     # blocking must stop submit
     r = c.post(f"/api/products/{pid}/stage/intake/submit", headers=A); print("submit blocked ->", r.status_code, r.json().get("detail", "")[:80])
-    go("intake", gen=False); go("profiling"); go("mapping"); 
-    m = stage("mapping")["artifact"]["content"]; print("  mapping:", [(d["entity"], d["source_table"], d["decision"], d["coverage"]) for d in m["datasets"]])
+    go("intake", gen=False); go("sources")
+    m = stage("sources")["artifact"]["content"]["mapping"]; print("  mapping:", [(d["entity"], d["source_table"], d["decision"]) for d in m["datasets"]])
     go("model"); md = stage("model")["artifact"]["content"]; print("  model:", [(e["physical_name"], e["type"], len(e["attributes"])) for e in md["entities"]], "issues", md["validation"])
     r = ok(c.post(f"/api/products/{pid}/model/copilot", headers=A, json={"message": "add dimension facility_type"}), "copilot"); pr = r.json().get("proposal"); print("  proposal:", pr and pr["summary"], pr and pr["valid"], pr and len(pr["diff"]))
     ok(c.post(f"/api/products/{pid}/model/copilot/accept", headers=A, json={"ops": pr["ops"]}), "accept proposal")
     ok(c.post(f"/api/products/{pid}/stage/model/submit", headers=A), "submit model")
     ok(c.post(f"/api/products/{pid}/stage/model/approve", headers=P, json={"reason": "ok"}), "approve model")
-    go("physical"); ph = stage("physical")["artifact"]["content"]; print("  physical:", [(o["name"], o["action"]) for o in ph["objects"]])
-    go("build")
+    go("quality"); print("  quality rules:", len(stage("quality")["artifact"]["content"]["rules"]))
+    go("contract"); ct = stage("contract")["artifact"]["content"]; print("  contract lint:", ct["lint"])
+    go("build"); b_ = stage("build")["artifact"]["content"]; print("  tables:", [(o["name"], o["action"]) for o in b_["tables"]["objects"]]); print("  pipeline files:", [f["name"] for f in b_["pipelines"]["files"]])
+    for st_ in ("intake","sources","model","quality","contract","build"):
+        ok(c.get(f"/api/products/{pid}/stage/{st_}/files", headers=P), "files " + st_)
     ok(c.post(f"/api/environments/dev/enable", headers=P, json={"reason": "demo"}), "enable dev")
     r = ok(c.post(f"/api/products/{pid}/build/dry-run", headers=A, json={"env": "dev"}), "dry-run"); print("  dry-run:", r.json()["result"]["status"], r.json()["result"]["plan"]["counts"])
     for res in r.json()["result"]["results"]:
@@ -50,8 +53,10 @@ with TestClient(app) as c:
     r = c.post(f"/api/products/{pid}/stage/build/submit", headers=A); print("submit build", r.status_code, r.text[:200])
     ok(c.post(f"/api/products/{pid}/stage/build/approve", headers=P, json={"reason": "ok"}), "approve build")
     r = ok(c.post(f"/api/products/{pid}/build/deploy", headers=A, json={"env": "dev"}), "deploy"); print("  deploy:", r.status_code, (r.json().get("result") or {}).get("verification"))
-    go("contract"); ct = stage("contract")["artifact"]["content"]; print("  contract lint:", ct["lint"])
-    for fmt, st in [("plantuml","model"),("mermaid","model"),("dbml","model"),("xmi","model"),("xlsx","model"),("docx","model"),("yaml","mapping"),("ddl","physical"),("odcs","contract"),("dcs","contract")]:
+    r = ok(c.post(f"/api/products/{pid}/build/test", headers=A, json={"env": "dev"}), "load and test"); print("  tests:", r.json()["result"]["status"], len(r.json()["result"]["checks"]), "checks")
+    go("publish"); ok(c.post(f"/api/products/{pid}/stage/publish/submit", headers=A), "submit publish"); ok(c.post(f"/api/products/{pid}/stage/publish/approve", headers=P, json={"reason": "ok"}), "approve publish")
+    pf = ok(c.get("/api/portfolio", headers=A), "portfolio").json(); print("  portfolio:", pf["counts"]); ok(c.get(f"/api/portfolio/{pid}", headers=A), "portfolio item")
+    for fmt, st in [("plantuml","model"),("mermaid","model"),("dbml","model"),("xmi","model"),("xlsx","model"),("docx","model"),("yaml","sources"),("profile","sources"),("ddl","build"),("zip","build"),("zip","publish"),("odcs","contract"),("dcs","contract")]:
         r = c.get(f"/api/products/{pid}/export", params={"stage": st, "format": fmt}, headers=A); print("export", st, fmt, r.status_code, len(r.content))
     r = c.get(f"/api/products/{pid}/engagement-pack", headers=A); print("pack", r.status_code, len(r.content))
     print("stages:", [(s["stage"], s["status"]) for s in c.get(f"/api/products/{pid}/stages", headers=A).json()])
