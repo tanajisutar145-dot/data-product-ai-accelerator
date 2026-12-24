@@ -1,4 +1,4 @@
-import { api, esc, $, $$, act, toast, isEditor, pill, working } from '../../lib.js';
+import { api, esc, $, $$, act, toast, isEditor, pill, working, S } from '../../lib.js';
 import { ready } from '../stage-ready.js';
 import { openDocs } from '../../docs-dialog.js';
 
@@ -7,7 +7,7 @@ export const generateLabel = 'Extract from document';
 
 export function empty(st) {
   if (!st.editor) return '<div class="empty"><h3>No requirement uploaded yet</h3><p>An Architect uploads the requirement document to start this data product.</p></div>';
-  return ready(st, `<label class="btn p" style="cursor:pointer">Upload document<input type="file" id="fUp" accept=".docx,.pdf,.txt,.md" class="hide"></label><button class="btn" id="bPaste">Paste text</button>${st.prod.template_pack ? '<button class="btn" id="bSample">Use sample requirement</button>' : ''}<div class="muted small" style="width:100%">.docx, .pdf (text), .txt or .md</div>`);
+  return ready(st, `<label class="btn p" style="cursor:pointer">Upload document<input type="file" id="fUp" accept=".docx,.pdf,.txt,.md" class="hide"></label>${S.me.session ? '' : '<button class="btn" id="bPaste">Paste text</button>'}${st.prod.template_pack ? '<button class="btn" id="bSample">Use sample requirement</button>' : ''}<div class="muted small" style="width:100%">.docx, .pdf (text), .txt or .md</div>`);
 }
 
 // Shown inside the Analyst card in the right rail: readiness score and what was found.
@@ -80,7 +80,7 @@ export function bind(st) {
   const up = $('#fUp');
   if (up) up.onchange = async () => { const f = up.files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); await go(act(() => api(`/products/${st.pid}/requirement`, { method: 'POST', form: fd }), 'Requirement extracted. Review the questions.')); };
   if ($('#bSample')) $('#bSample').onclick = () => go(act(() => api(`/products/${st.pid}/requirement/sample`, { method: 'POST' }), 'Sample requirement extracted.'));
-  if ($('#bPaste')) $('#bPaste').onclick = async () => { const { ask } = await import('../../lib.js'); const t = await ask('Paste requirement text', 'Requirement text', { textarea: true, okLabel: 'Extract', wide: true, rows: 22, help: 'Paste the whole requirement. Headings such as Purpose, Key measures and Data and sensitivity help the AI find each item.' }); if (t) go(act(() => api(`/products/${st.pid}/requirement/text`, { method: 'POST', body: { name: 'pasted.txt', text: t } }), 'Requirement extracted.')); };
+  if ($('#bPaste')) ($('#bPaste') || {}).onclick = async () => { const { ask } = await import('../../lib.js'); const t = await ask('Paste requirement text', 'Requirement text', { textarea: true, okLabel: 'Extract', wide: true, rows: 22, help: 'Paste the whole requirement. Headings such as Purpose, Key measures and Data and sensitivity help the AI find each item.' }); if (t) go(act(() => api(`/products/${st.pid}/requirement/text`, { method: 'POST', body: { name: 'pasted.txt', text: t } }), 'Requirement extracted.')); };
   $$('[data-cite]').forEach(a => a.onclick = () => openDocs(st, a.dataset.cite));
   $$('[data-edit]').forEach(b => b.onclick = () => { editing.add(b.dataset.edit); st.ctx.reload(); });
   $$('[data-cancel]').forEach(b => b.onclick = () => { editing.delete(b.dataset.cancel); st.ctx.reload(); });

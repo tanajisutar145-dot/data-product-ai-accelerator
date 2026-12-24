@@ -119,9 +119,11 @@ export function popMenu(anchor, items) {
   m.style.top = r.bottom + 4 + 'px';
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - 210)) + 'px';
   m.style.position = 'fixed';
-  m.innerHTML = items.map((i, n) => `<div data-n="${n}">${esc(i.label)}</div>`).join('');
+  m.innerHTML = items.map((i, n) => (i.on === undefined ? `<div data-n="${n}">${esc(i.label)}</div>`
+    : `<div data-n="${n}" class="tg-row" role="switch" aria-checked="${i.on}"><span>${esc(i.label)}</span><span class="tg ${i.on ? 'on' : ''}"><b>${i.on ? 'ON' : 'OFF'}</b><i></i></span></div>`)).join('');
   m.addEventListener('click', e => { const d = e.target.closest('[data-n]'); if (d) { m.remove(); items[+d.dataset.n].run(); } });
   document.body.appendChild(m);
+  if (m.getBoundingClientRect().bottom > innerHeight - 8) m.style.top = Math.max(8, r.top - m.offsetHeight - 4) + 'px';
   setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
 }
 

@@ -5,7 +5,8 @@
 import { S, api } from './lib.js';
 
 const KEY = 'pf_demo_mode';
-export const demoAvailable = () => S.user && S.user.role === 'demo';
+// only in a demo session (Demo mode on), so sample text never lands in real data
+export const demoAvailable = () => !!(S.user && S.user.role === 'demo' && S.me && S.me.session);
 export const demoOn = () => demoAvailable() && localStorage.getItem(KEY) === '1';
 export const setDemo = on => localStorage.setItem(KEY, on ? '1' : '0');
 
@@ -78,7 +79,7 @@ function target() {
   const st = /^#\/products\/\d+\/(\w+)$/.exec(h);
   if (!st || st[1] === 'pack') return null;
   return first(
-    ['#bPaste', 'Click here to add the requirement'],
+    ['label:has(#fUp)', 'Click here to upload the requirement'],
     ['.qcard:not(.done) [data-a=answer]', 'Click here to use the suggested answer'],
     ['#bGen.p', 'Click here to generate'],
     ['#bDry', 'Click here to run the dry run'],

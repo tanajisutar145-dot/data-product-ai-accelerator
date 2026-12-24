@@ -18,7 +18,7 @@ export default async function render(ctx) {
   const p = { id: pid, release_no: r.release_no, state: live ? (d.newer_in_progress ? 'Updating' : 'Published') : 'Retired' };
   ctx.main.innerHTML = `<div class="crumb" id="crumb"></div>
   <div class="head"><h1>${esc(l.name || d.product.name)}</h1>${pill(live ? 'approved' : 'neutral', live ? 'release ' + r.release_no : 'retired')}${live ? pill(d.live ? 'ok' : 'in_review', d.live ? 'live' : 'released, not yet live') : ''}${healthPill(d.health)}<span class="pill neutral">${esc(l.platform || '')}</span><span class="sp"></span>
-    <button class="btn p" id="bZip">Download package (ZIP)</button><a class="btn" href="#/products/${pid}">Open in Product Builder</a><button class="btn" id="bAct">Actions &#9662;</button></div>
+    <button class="btn p" id="bZip">Download package (ZIP)</button><a class="btn" href="#/products/${pid}/open">Open in Product Builder</a><button class="btn" id="bAct">Actions &#9662;</button></div>
   <p class="muted" style="margin-top:-4px">${esc(l.description || 'No description.')}${d.newer_in_progress ? ' <span class="pill draft">a newer version is in progress</span>' : ''}</p>
   <div class="grid g2" style="align-items:start;margin-bottom:12px">
     <div class="card"><h3>Listing</h3><div class="pad small"><table class="tbl"><tbody>

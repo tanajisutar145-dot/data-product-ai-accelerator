@@ -59,6 +59,14 @@ export async function route() {
   main.innerHTML = '<div class="empty muted">Loading...</div>';
   ctx.crumb([]);
   markNav(path);
+  const open = /^\/products\/(\d+)\/open$/.exec(path);
+  if (open) {
+    const p = (await api('/products')).find(x => x.id === +open[1]);
+    const done = s => s.status === 'approved' || (s.status === 'locked' && !!s.approved_version);
+    const step = p && (p.stages.find(s => !done(s)) || p.stages[p.stages.length - 1]);
+    location.replace(`#/products/${open[1]}${step ? '/' + step.stage : ''}`);      // replace, so Back does not bounce
+    return;
+  }
   if (!hit) { main.innerHTML = '<div class="empty"><h3>Page not found</h3><a href="#/">Go to products</a></div>'; return; }
   try {
     const mod = await hit[1]();
@@ -78,12 +86,8 @@ function buildShell() {
   <div class="top">
     <div class="tagline"><b>AI Data Product Accelerator</b><span>From requirement to release, with your approval at every step</span></div>
     <span class="sp"></span>
-    ${S.me.session ? '<span class="chipbtn" style="background:#F2B84B;color:#2B2100;cursor:default" title="Changes are temporary. Nothing is sent to Databricks or GitHub.">DEMO SESSION</span><button class="chipbtn" id="bReset0" title="Put everything back to the saved demo state">&#8634; Reset demo</button>'
-    : ['admin', 'demo'].includes(S.user.role) ? `<button class="chipbtn" id="bSaveDemo" title="${S.me.demo_saved ? `Saved ${esc(S.me.demo_saved)}. ` : ''}Keep the current data as the starting state for demos">Save as demo state</button>` : ''}
+    ${S.me.session ? '<span class="demo-on" role="status" title="Changes are temporary. Nothing is sent to Databricks or GitHub.">&#9679; Demo mode is on</span>' : ''}
     <button class="chipbtn ask" id="bAsk" title="Ask Forge AI about this workspace">&#10022; Ask Forge AI</button>
-    ${demoAvailable() ? `<button class="chipbtn" id="bDemo" title="Demo mode: the Next button fills in, approves and moves on">Demo mode: ${demoOn() ? 'ON' : 'off'}</button>` : ''}
-    <button class="chipbtn" id="bHelp" title="Help and UI guide (F1)">? Help</button>
-    <button class="chipbtn" id="bJobs" title="Recent jobs">Jobs</button>
     <button class="chipbtn" id="bNotif" title="Notifications">Notifications<span class="badge hide" id="nbadge">0</span></button>
     <button class="chipbtn" id="bUser" title="Account and preferences">${avatar(S.user.display_name)} ${esc(S.user.display_name)} &#9662;</button>
   </div>
@@ -93,31 +97,45 @@ function buildShell() {
   </div>
   <div class="status" id="statusbar"></div>
   <div class="drawer" id="drawer" aria-live="polite"></div>`;
-  $('#bHelp').onclick = () => ctx.go('#/help');
-  if ($('#bReset0')) $('#bReset0').onclick = async () => {
-    if (!(await confirmBox('Reset the demo?', 'Everything goes back to the saved demo state. Changes made in this session are dropped.', 'Reset'))) return;
-    if (await act(() => api('/demo/reset', { method: 'POST' }), 'Demo reset')) { sessionStorage.clear(); location.hash = '#/portfolio'; location.reload(); }
-  };
-  if ($('#bSaveDemo')) $('#bSaveDemo').onclick = async () => {
-    if (!(await confirmBox('Save as demo state?', 'The data as it is now becomes the starting state for demos. The previous demo state is kept under a dated name.', 'Save'))) return;
-    const r = await act(() => api('/demo/save', { method: 'POST' }), 'Demo state saved');
-    if (r) $('#bSaveDemo').title = `Saved ${r.saved}`;
-  };
   $('#bAsk').onclick = () => openChat(ctx);
-  if ($('#bDemo')) $('#bDemo').onclick = () => { setDemo(!demoOn()); location.reload(); };
-  $('#bJobs').onclick = showJobs;
   $('#bNotif').onclick = showNotifs;
   $('#bUser').onclick = e => popMenu(e.currentTarget, [
     { label: `Signed in as ${S.user.username} (${S.user.role})`, run() {} },
     { label: document.body.classList.contains('dark') ? 'Switch to light theme' : 'Switch to dark theme', run: toggleTheme },
     { label: 'Density: ' + (localStorage.pf_density || 'default') + ' (change)', run: cycleDensity },
     { label: 'Collapse / expand navigation', run: toggleNav },
+    { label: 'Recent jobs', run: showJobs },
     { label: 'Keyboard shortcuts', run: showShortcuts },
     { label: 'Sign out', run: signOut },
   ]);
   ctx.crumb = parts => { /* set per screen via setCrumb */ };
   renderNav();
   renderStatus();
+}
+
+// Demo control: every demo switch in one popup, opened from the side menu
+function demoControl(anchor) {
+  const restart = () => { sessionStorage.clear(); location.hash = '#/portfolio'; location.reload(); };
+  const save = () => act(() => api('/demo/save', { method: 'POST' }), 'Demo state saved');
+  const items = [{ label: 'Demo mode', on: !!S.me.session, run: async () => {
+    const on = !S.me.session;
+    if (on && !S.me.demo_saved) {
+      if (!(await confirmBox('Save the demo state first?', 'There is no saved demo state yet. Save the data as it is now and turn demo mode on?', 'Save and turn on'))) return;
+      if (!(await save())) return;
+    }
+    if (await act(() => api('/demo/mode', { method: 'POST', body: { on } }), on ? 'Demo mode on' : 'Demo mode off')) restart();
+  } }];
+  if (demoAvailable()) items.push({ label: 'Guide me', on: demoOn(), run: () => { setDemo(!demoOn()); location.reload(); } });
+  if (S.me.session) items.push({ label: 'Reset demo', run: async () => {
+    if (!(await confirmBox('Reset the demo?', 'Everything goes back to the saved demo state. Changes made in this session are dropped.', 'Reset'))) return;
+    if (await act(() => api('/demo/reset', { method: 'POST' }), 'Demo reset')) restart();
+  } });
+  else items.push({ label: S.me.demo_saved ? `Save as demo state (saved ${S.me.demo_saved})` : 'Save as demo state', run: async () => {
+    if (!(await confirmBox('Save as demo state?', 'The data as it is now becomes the starting state for demos. The previous demo state is kept under a dated name.', 'Save'))) return;
+    const r = await save();
+    if (r) S.me.demo_saved = r.saved;
+  } });
+  popMenu(anchor, items);
 }
 
 export function setCrumb(parts) {
@@ -153,9 +171,10 @@ async function renderNav() {
   const brand = `<div class="brand" id="logo" title="Home"><img class="mark-img" src="/static/img/productforge-icon.svg" alt=""><span class="lbl">ProductForge</span>${S.me.demo ? '<span class="env lbl">DEMO</span>' : ''}</div>
     <button class="wsbtn" id="wsw" title="Workspace"><span class="lbl">${esc(S.me.workspace.name)}</span><span>&#8645;</span></button>`;
   side.innerHTML = brand + groups.map(([h, list]) => `<div class="h">${h}</div>${list.map(link).join('')}`).join('')
-    + (pinned.length ? '<div class="h">Pinned</div>' + pinned.map(p => link([`#/products/${p.id}`, p.name, 'pin'])).join('') : '')
-    + `<div class="bottom">${setup.map(link).join('')}<div class="foot">Role: ${esc(S.user.role)}<br>v${esc(S.me.version)}</div></div>`;
+    + (pinned.length ? '<div class="h">Pinned</div>' + pinned.map(p => link([`#/products/${p.id}/open`, p.name, 'pin'])).join('') : '')
+    + `<div class="bottom">${setup.map(link).join('')}${['admin', 'demo'].includes(S.user.role) ? `<a href="#" id="navDemo" data-h="#demo-control" title="Demo control"><span class="ic">${icon('<path d="M7 5l12 7-12 7z"/>')}</span><span class="lbl">Demo control</span>${S.me.session ? '<span class="cnt" style="background:#F2B84B;color:#2B2100">ON</span>' : ''}</a>` : ''}<div class="foot">Role: ${esc(S.user.role)}<br>v${esc(S.me.version)}</div></div>`;
   $('#logo').onclick = () => ctx.go('#/');
+  if ($('#navDemo')) $('#navDemo').onclick = e => { e.preventDefault(); demoControl(e.currentTarget); };
   $('#wsw').onclick = e => popMenu(e.currentTarget, [{ label: `Workspace: ${S.me.workspace.name}`, run() {} }, { label: `Client: ${S.me.workspace.client}`, run() {} }]);
   markNav(parse().path);
 }

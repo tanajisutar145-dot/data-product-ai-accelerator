@@ -1,7 +1,7 @@
 // Stage 2: Sources. One stage, two views of it: the tables and their classification (profile), and what the product needs from them (mapping).
 // The Datasets view is in mapping.js; this file adds the Data sources section and the Relationships view.
 import { ready } from '../stage-ready.js';
-import { api, esc, $, $$, act, scoreBar, modal } from '../../lib.js';
+import { api, esc, $, $$, act, scoreBar, modal, S } from '../../lib.js';
 import * as mapping from './mapping.js';
 import { mountPlatform, savePending } from './data-platform.js';
 
@@ -15,6 +15,9 @@ let sec = sessionStorage.getItem('pf_src_tab') === 'spec' ? 'spec' : 'platform';
 export const section = () => sec;
 export const setSection = k => { sec = k; sessionStorage.setItem('pf_src_tab', k); };
 export function empty(st) {
+  // demo: the sources are already chosen, so the screen is just the ready card with its button
+  const prepared = S.me.demo_new && st.prod.name.toLowerCase() === S.me.demo_new.name.toLowerCase();
+  if (prepared) return ready(st, st.editor ? `<button class="btn p" id="bGen3">${generateLabel}</button>` : '');
   return `${st.editor ? `<div class="row" style="margin-bottom:8px"><span class="sp"></span><button class="btn p" id="bGen3">${generateLabel}</button></div>` : ''}<div id="dpHost"></div>${ready(st, '')}`;
 }
 let tab = 'datasets', showRejected = false;

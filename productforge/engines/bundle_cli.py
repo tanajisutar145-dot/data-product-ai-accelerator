@@ -111,6 +111,33 @@ def _latest_run(exe, cwd, common, job):
     return {"ok": done, "state": word.lower(), "output": _clean("\n".join(lines))[-20000:], "url": full.get("run_page_url") or ""}
 
 
+def sample(action, env, files, settings):
+    """The message a demo session shows when no real result is saved: laid out like the CLI's own, built from the bundle. Nothing is run."""
+    text = {f["name"]: f["content"] for f in files}
+    folder = next((p for p in ("bundle", "dbt") if f"{p}/databricks.yml" in text), None)
+    if not folder:
+        raise ValueError("There is no Databricks Asset Bundle. Choose that package on Design input first.")
+    name = ((yaml.safe_load(text[f"{folder}/databricks.yml"]) or {}).get("bundle") or {}).get("name") or "data_product"
+    job, tasks = name, []
+    for path, body in text.items():
+        if path.startswith(folder + "/resources/"):
+            for key, value in (((yaml.safe_load(body) or {}).get("resources") or {}).get("jobs") or {}).items():
+                job, tasks = key, [t.get("task_key") for t in value.get("tasks") or []]
+    e = (((settings.get("bundle") or {}).get("environments") or {}).get(env)) or {}
+    host, profile = e.get("host") or "https://your-workspace.cloud.databricks.com", e.get("profile") or f"productforge-{env}"
+    path = f"/Workspace/Users/demo@example.com/.bundle/{name}/{env}"
+    if action == "result":
+        lines = ["Run 100000000000001: SUCCESS"] + [f"  {t}: SUCCESS" for t in tasks]
+        return {"ok": True, "command": f"latest run of {job} in {env}", "state": "success", "output": "\n".join(lines), "url": ""}
+    command, output = {
+        "signin": (f"auth login --host {host} --profile {profile}", f"Profile {profile} was successfully saved"),
+        "validate": (f"bundle validate -t {env}", f"Name: {name}\nTarget: {env}\nWorkspace:\n  Host: {host}\n  Path: {path}\n\nValidation OK!"),
+        "deploy": (f"bundle deploy -t {env}", f"Uploading bundle files to {path}/files...\nDeploying resources...\nUpdating deployment state...\nDeployment complete!"),
+        "run": (f"bundle run {job} -t {env} --no-wait", f"Run started: {job}\nRun ID: 100000000000001"),
+    }[action]
+    return {"ok": True, "command": "databricks " + command, "output": output}
+
+
 def run(pid, action, env, files, settings):
     """action: signin, validate, deploy, run or result. Returns {ok, command, output}."""
     exe = cli_path()

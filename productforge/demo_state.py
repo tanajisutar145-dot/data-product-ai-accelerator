@@ -7,13 +7,18 @@ import sqlite3
 import time
 from pathlib import Path
 
-from .config import DATA, DB_PATH, ROOT
+from . import config, db
+from .config import ROOT
 from .store import PFError
 
 MASTER = ROOT / "demo-master"
 RUN = ROOT / "demo-run"
 SESSION = os.environ.get("PRODUCTFORGE_DEMO_SESSION") == "1"
+HOME = ROOT / "data" if config.DATA.resolve() == RUN.resolve() else config.DATA      # the working data, used when demo mode is off
 FOLDERS = ("requirements", "samples", "recorded")          # files that travel with the database
+FRESH = ("Patient 360",)                                   # not in the demo until created with New; each phase then loads its saved, approved version
+SHOWCASE = ROOT / "demo-showcase" / "showcase.db"          # finished products that exist only in demo mode
+PRODUCT_TABLES = ("question", "comment", "todo", "release", "release_check", "release_note", "hidden_file", "git_push", "deployment", "audit_log", "notification")
 
 
 def saved_at():
@@ -45,30 +50,211 @@ def save():
     if MASTER.exists():
         MASTER.rename(ROOT / f"demo-master-{time.strftime('%Y%m%d-%H%M%S')}")
     MASTER.mkdir()
-    _copy_db(DB_PATH, MASTER / "productforge.db")
-    _copy_folders(DATA, MASTER)
+    _copy_db(config.DB_PATH, MASTER / "productforge.db")
+    _copy_folders(config.DATA, MASTER)
     return saved_at()
+
+
+def _sessions(path):
+    con = sqlite3.connect(path, timeout=30)
+    rows = con.execute("SELECT token,user_id,created_at FROM session").fetchall()
+    con.close()
+    return rows
+
+
+def _keep_signed_in(path, rows):
+    con = sqlite3.connect(path, timeout=30)
+    with con:
+        con.executemany("INSERT OR REPLACE INTO session(token,user_id,created_at) VALUES(?,?,?)", rows)
+    con.close()
+
+
+def _need_master():
+    if not (MASTER / "productforge.db").exists():
+        raise PFError("There is no saved demo state.", 409)
 
 
 def reset():
     """Put the running copy back to the saved demo state. Signed-in users stay signed in."""
-    if not SESSION or DATA.resolve() != RUN.resolve():
-        raise PFError("Reset is only for a demo session.", 409)
-    if not (MASTER / "productforge.db").exists():
-        raise PFError("There is no saved demo state.", 409)
-    con = sqlite3.connect(DB_PATH, timeout=30)
-    sessions = con.execute("SELECT token,user_id,created_at FROM session").fetchall()
-    con.close()
-    _copy_db(MASTER / "productforge.db", DB_PATH)
-    _copy_folders(MASTER, DATA)
-    con = sqlite3.connect(DB_PATH, timeout=30)
-    with con:
-        con.executemany("INSERT OR REPLACE INTO session(token,user_id,created_at) VALUES(?,?,?)", sessions)
-    con.close()
+    if not SESSION or config.DATA.resolve() != RUN.resolve():
+        raise PFError("Reset is only for demo mode.", 409)
+    _need_master()
+    with db._lock:
+        sessions = _sessions(config.DB_PATH)
+        _copy_db(MASTER / "productforge.db", config.DB_PATH)
+        _copy_folders(MASTER, config.DATA)
+        _keep_signed_in(config.DB_PATH, sessions)
+        prepare()
+
+
+def switch(on):
+    """Turn demo mode on (a fresh copy of the saved state) or off (back to the working data), without a restart.
+    It changes what the whole server shows."""
+    global SESSION
+    if on == SESSION:
+        return
+    if on:
+        _need_master()
+    with db._lock:
+        sessions = _sessions(config.DB_PATH)
+        if db._c is not None:
+            db._c.close()
+            db._c = None
+        folder = RUN if on else HOME
+        if on:
+            if RUN.exists():
+                shutil.rmtree(RUN)
+            RUN.mkdir()
+            _copy_db(MASTER / "productforge.db", RUN / "productforge.db")
+            _copy_folders(MASTER, RUN)
+        config.DATA = db.DATA = folder
+        config.DB_PATH = db.DB_PATH = folder / "productforge.db"
+        _keep_signed_in(db.DB_PATH, sessions)
+        SESSION = on
+        if on:
+            prepare()
+
+
+def _tables(con, schema="main"):
+    return {r[0]: [c[1] for c in con.execute(f'PRAGMA {schema}.table_info("{r[0]}")')]
+            for r in con.execute(f"SELECT name FROM {schema}.sqlite_master WHERE type='table'")}
+
+
+def _insert(con, table, row):
+    cols = list(row)
+    return con.execute(f'INSERT OR REPLACE INTO "{table}"({",".join(cols)}) VALUES({",".join("?" * len(cols))})', [row[c] for c in cols]).lastrowid
+
+
+def _remove(con, pid):
+    """Take one product and everything recorded for it out of a demo copy."""
+    con.execute("DELETE FROM approval WHERE artifact_id IN (SELECT id FROM stage_artifact WHERE product_id=?)", (pid,))
+    for t, cols in _tables(con).items():
+        if "product_id" in cols:
+            con.execute(f'DELETE FROM "{t}" WHERE product_id=?', (pid,))
+    con.execute("DELETE FROM data_product WHERE id=?", (pid,))
+
+
+def fresh(name):
+    """The product in FRESH that this name means, if this is a demo session."""
+    return next((n for n in FRESH if SESSION and n.lower() == (name or "").strip().lower()), None)
+
+
+def saved_product(name):
+    """The saved settings of a product, used to fill in the New form. Read only."""
+    if not (SESSION and (MASTER / "productforge.db").exists()):
+        return None
+    con = sqlite3.connect(f"file:{(MASTER / 'productforge.db').as_posix()}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        r = con.execute("SELECT * FROM data_product WHERE name=?", (name,)).fetchone()
+        return dict(r) if r else None
+    finally:
+        con.close()
+
+
+def _add_showcase(con):
+    """Copy the finished products into the demo copy, under new ids."""
+    src = sqlite3.connect(SHOWCASE)
+    src.row_factory = sqlite3.Row
+    have = _tables(con)
+    for p in src.execute("SELECT * FROM data_product").fetchall():
+        if con.execute("SELECT 1 FROM data_product WHERE name=?", (p["name"],)).fetchone():
+            continue
+        row = {k: p[k] for k in p.keys() if k in have["data_product"] and k != "id"}
+        pid = _insert(con, "data_product", row)
+        files = SHOWCASE.parent / "requirements"              # their uploaded documents, under the new id
+        if files.is_dir():
+            shutil.copytree(files, config.DATA / "requirements" / str(pid), dirs_exist_ok=True)
+        arts = {}
+        for t in ("stage_artifact", "approval") + PRODUCT_TABLES:
+            if t not in _tables(src) or t not in have:
+                continue
+            for r in src.execute(f'SELECT * FROM "{t}"').fetchall():
+                if "product_id" in r.keys() and r["product_id"] != p["id"]:
+                    continue
+                if t == "approval" and r["artifact_id"] not in arts:
+                    continue
+                v = {k: r[k] for k in r.keys() if k in have[t] and k != "id"}
+                if "product_id" in v:
+                    v["product_id"] = pid
+                if "artifact_id" in v:
+                    v["artifact_id"] = arts.get(v["artifact_id"], v["artifact_id"])
+                new = _insert(con, t, v)
+                if t == "stage_artifact":
+                    arts[r["id"]] = new
+    src.close()
+
+
+def prepare():
+    """Shape a fresh demo copy: the products in FRESH are emptied, the finished ones are added."""
+    with db._lock:
+        con = sqlite3.connect(config.DB_PATH, timeout=30)
+        with con:
+            for name in FRESH:
+                r = con.execute("SELECT id FROM data_product WHERE name=?", (name,)).fetchone()
+                if r:
+                    _remove(con, r[0])
+            if SHOWCASE.exists():
+                _add_showcase(con)
+        con.close()
+
+
+def _saved(name, stage):
+    """The approved version of a stage in the saved demo state, with its questions, comments and to-dos. Read only."""
+    con = sqlite3.connect(f"file:{(MASTER / 'productforge.db').as_posix()}?mode=ro", uri=True)
+    con.row_factory = sqlite3.Row
+    try:
+        p = con.execute("SELECT id FROM data_product WHERE name=?", (name,)).fetchone()
+        a = p and con.execute("SELECT content_json FROM stage_artifact WHERE product_id=? AND stage=? AND state IN ('approved','locked') ORDER BY version DESC LIMIT 1",
+                              (p["id"], stage)).fetchone()
+        if not a:
+            return None
+        rows = {t: [dict(r) for r in con.execute(f"SELECT * FROM {t} WHERE product_id=? AND stage=?", (p["id"], stage))] for t in ("question", "comment", "todo")}
+        if stage == "publish":
+            n = con.execute("SELECT max(release_no) FROM release_check WHERE product_id=?", (p["id"],)).fetchone()[0]
+            for t in ("release_check", "release_note"):
+                rows[t] = [dict(r) for r in con.execute(f"SELECT * FROM {t} WHERE product_id=? AND release_no=?", (p["id"], n))]
+        return json.loads(a["content_json"]), rows
+    finally:
+        con.close()
+
+
+def load_stage(pid, stage, actor):
+    """In demo mode, "generating" a stage of an emptied product brings in its saved version as a draft. Returns None otherwise."""
+    from . import store
+    if not SESSION:
+        return None
+    p = db.q1("SELECT name FROM data_product WHERE id=?", (pid,))
+    name = p and fresh(p["name"])
+    found = name and _saved(name, stage)
+    if not found:
+        return None
+    content, rows = found
+    store.require_unlocked(pid, stage)
+    files = MASTER / "requirements" / str(saved_product(name)["id"])
+    if stage == "intake" and files.is_dir():
+        shutil.copytree(files, config.DATA / "requirements" / str(pid), dirs_exist_ok=True)
+    time.sleep(2)                                          # long enough for the audience to see it working
+    store.save_version(pid, stage, content, actor, "draft", "Demo: saved draft loaded")
+    with db._lock:
+        con = sqlite3.connect(config.DB_PATH, timeout=30)
+        with con:
+            have = _tables(con)
+            for t, list_ in rows.items():
+                if "stage" in have[t]:
+                    con.execute(f"DELETE FROM {t} WHERE product_id=? AND stage=?", (pid, stage))
+                for r in list_:
+                    v = {k: x for k, x in r.items() if k in have[t] and k != "id"}
+                    v["product_id"] = pid
+                    if "release_no" in v:
+                        v["release_no"] = 1
+                    _insert(con, t, v)
+        con.close()
+    return store.current(pid, stage)
 
 
 def _file(key) -> Path:
-    return DATA / "recorded" / (key.replace("/", "-").replace("\\", "-") + ".json")
+    return config.DATA / "recorded" / (key.replace("/", "-").replace("\\", "-") + ".json")
 
 
 def record(key, result):
@@ -76,6 +262,10 @@ def record(key, result):
     f = _file(key)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(result), encoding="utf-8")
+
+
+def recorded(key):
+    return _file(key).exists()
 
 
 def replay(key):

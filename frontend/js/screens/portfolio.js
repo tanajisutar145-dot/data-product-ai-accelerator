@@ -68,8 +68,10 @@ export default async function render(ctx) {
   const cols = { health: all.some(p => p.health), platform: uniq('platform').length > 1 };
   ctx.main.innerHTML = `<div class="crumb" id="crumb"></div>
   <div class="head"><h1>Product Catalog</h1><span class="muted">${esc(S.me.workspace.name)} &middot; ${plural(all.length, 'data product', 'data products')}</span><span class="sp"></span>${isEditor() ? '<button class="btn p" id="bNew">+ New product</button>' : ''}</div>
+  <div style="width:fit-content;max-width:100%">
   <div class="row wrap pc-chips">${CHIPS.map(([k, l, f]) => `<button type="button" class="pc-chip" data-chip="${k}"><b>${all.filter(f).length}</b> ${l}</button>`).join('')}</div>
-  <div class="row" style="gap:8px;margin-bottom:8px"><input id="fQ" placeholder="Search name, owner or description" value="${esc(F.q)}" style="flex:1"><button class="btn" id="bFilters" type="button">Filters</button></div>
+  <div class="row" style="gap:8px;margin-bottom:8px"><input id="fQ" placeholder="Search name, owner or description" value="${esc(F.q)}" style="flex:1;width:0;min-width:0"><button class="btn" id="bFilters" type="button">Filters</button></div>
+  </div>
   <div class="row wrap" id="pcFilters" style="gap:8px;margin-bottom:8px">${sel('fState', 'state', 'Status', ['Not started', 'In progress', 'In review', 'Published', 'Updating', 'Retired'])}${sel('fHealth', 'health', 'Health', ['healthy', 'watch', 'risk'])}${sel('fPlatform', 'platform', 'Platform', uniq('platform'))}${sel('fOwner', 'owner', 'Owner', uniq('owner'))}</div>
   <div id="plist"></div>
   <details style="margin-top:18px"><summary class="bold" style="cursor:pointer">Catalog insights</summary><div style="margin-top:10px">${insights(ins)}</div></details>`;
@@ -87,7 +89,7 @@ export default async function render(ctx) {
     const n = ['state', 'health', 'platform', 'owner'].filter(k => F[k]).length;
     $('#bFilters').textContent = n ? `Filters (${n})` : 'Filters';
     $('#pcFilters').classList.toggle('hide', !F.open);
-    $$('[data-open]').forEach(e => e.onclick = ev => { if (ev.target.closest('[data-menu]') || ev.target.closest('a')) return; const p = all.find(x => String(x.id) === e.dataset.open); ctx.go('#/products/' + p.id); });
+    $$('[data-open]').forEach(e => e.onclick = ev => { if (ev.target.closest('[data-menu]') || ev.target.closest('a')) return; const p = all.find(x => String(x.id) === e.dataset.open); ctx.go(`#/products/${p.id}/open`); });
     $$('[data-menu]').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
       const p = all.find(x => String(x.id) === b.dataset.menu), full = async () => (await api('/products')).find(x => x.id === p.id);

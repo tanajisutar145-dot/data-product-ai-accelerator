@@ -34,6 +34,9 @@ def _startup():
     workflow.migrate_to_build_stage()                            # older products: Physical, Pipeline and Build become one Build stage
     workflow.backfill_new_stages()
     workflow.backfill_contract_order()
+    from . import demo_state
+    if demo_state.SESSION:                                       # started with start.ps1 -Demo
+        demo_state.prepare()
 
 
 @app.exception_handler(PFError)
@@ -56,6 +59,13 @@ async def _no_stale_ui(request: Request, call_next):
 
 
 app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
+
+
+@app.get("/demo-files/job-run.pdf")
+def demo_job_run():
+    """The saved picture of a real job run, opened by the job link in a demo session."""
+    return FileResponse(FRONTEND.parent / "demo" / "patient360" / "Databricks_Job_Run.pdf", media_type="application/pdf", content_disposition_type="inline",
+                        filename="Databricks_Job_Run.pdf")
 
 
 @app.get("/")

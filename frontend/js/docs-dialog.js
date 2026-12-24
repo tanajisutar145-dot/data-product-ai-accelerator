@@ -1,5 +1,5 @@
 // Input documents of a product: list, read, search, add (upload or paste), remove, download. One popup, used from every stage.
-import { api, esc, $, $$, act, toast, modal, confirmBox, ask, ago, download, working } from './lib.js';
+import { api, esc, $, $$, act, toast, modal, confirmBox, ask, ago, download, working, S } from './lib.js';
 
 const TYPE = { requirement: 'Requirement', dictionary: 'Data dictionary', sample: 'Sample data or report', policy: 'Policy or compliance', other: 'Other' };
 const flat = v => (v && typeof v === 'object' ? Object.values(v).flat() : [v]);
@@ -66,7 +66,7 @@ export async function openDocs(st, focusId) {
         const paras = d ? d.paragraphs.filter(p => (!q || p.text.toLowerCase().includes(q.toLowerCase())) && (!onlyCited || used.has(full(d, k, p)))) : [];
         root.innerHTML = `<div class="fd" style="height:66vh"><div class="fd-list" style="display:flex;flex-direction:column">
             <div style="flex:1;overflow:auto">${data.documents.map(x => `<div class="fd-item ${x.id === sel ? 'on' : ''}" data-d="${x.id}"><span>${esc(x.name)}</span><small>${esc(TYPE[x.type] || x.type)} &middot; ${x.paragraphs.length} paragraphs${x.added_at ? ' &middot; ' + ago(x.added_at) : ''}</small></div>`).join('')}</div>
-            ${st.editable ? '<div style="padding:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px"><button class="btn sm p" id="idAdd">Add document</button><button class="btn sm" id="idPaste">Paste text</button></div>' : ''}</div>
+            ${st.editable ? '<div style="padding:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px"><button class="btn sm p" id="idAdd">Add document</button>' + (S.me.session ? '' : '<button class="btn sm" id="idPaste">Paste text</button>') + '</div>' : ''}</div>
           <div class="fd-main"><div class="row wrap" style="margin-bottom:6px"><b>${esc(d ? d.name : '')}</b>${d ? `<span class="pill neutral">${esc(TYPE[d.type] || d.type)}</span>` : ''}<span class="sp"></span>
             ${d && d.has_file ? `<div class="vmode seg" id="idView"><span data-v="file" class="${view === 'file' ? 'on' : ''}">Original</span><span data-v="text" class="${view === 'text' ? 'on' : ''}">Parsed text</span></div>` : ''}
             <span id="idFind" ${d && d.has_file && view === 'file' ? 'hidden' : ''}><input id="idQ" placeholder="Search" value="${esc(q)}" style="width:150px"> <label class="small"><input type="checkbox" id="idCited" ${onlyCited ? 'checked' : ''}> used by the AI only</label></span>

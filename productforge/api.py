@@ -3,6 +3,7 @@ import csv
 import difflib
 import io
 import json
+import re
 import secrets
 import time
 import zipfile
@@ -67,7 +68,8 @@ def logout(authorization: Optional[str] = Header(None)):
 
 @router.get("/me")
 def me(u=Depends(user)):
-    return {"user": u, "version": VERSION, "ai": ai.status(), "demo": bool(q1("SELECT id FROM user_account WHERE username='demo' AND active=1")), "session": demo_state.SESSION, "demo_saved": demo_state.saved_at(), "workspace": q1("SELECT name,client FROM workspace"),
+    return {"user": u, "version": VERSION, "ai": ai.status(), "demo": bool(q1("SELECT id FROM user_account WHERE username='demo' AND active=1")), "session": demo_state.SESSION,
+            "demo_new": demo_state.saved_product(demo_state.FRESH[0]), "demo_saved": demo_state.saved_at(), "workspace": q1("SELECT name,client FROM workspace"),
             "stages": [{"id": s, "title": STAGE_TITLES[s]} for s in STAGES]}
 
 
@@ -88,13 +90,30 @@ def demo_save(u=Depends(user)):
     return {"saved": at}
 
 
-@router.post("/demo/reset")
-def demo_reset(u=Depends(user)):
-    guard(demo_state.reset)
+def _reload_caches():
     workflow._places.clear()
     packs.reload()
     physical_eng.load_platforms(settings().get("platforms"))
+
+
+@router.post("/demo/reset")
+def demo_reset(u=Depends(user)):
+    guard(demo_state.reset)
+    _reload_caches()
     return {"ok": True}
+
+
+class DemoMode(BaseModel):
+    on: bool
+
+
+@router.post("/demo/mode")
+def demo_mode_switch(b: DemoMode, u=Depends(user)):
+    if u["role"] not in ("admin", "demo"):
+        raise HTTPException(403, "Only an Admin can turn demo mode on or off.")
+    guard(demo_state.switch, b.on)
+    _reload_caches()
+    return {"on": demo_state.SESSION}
 
 
 @router.get("/health")
@@ -188,9 +207,25 @@ def get_product(pid):
 
 
 # ------------------------------------------------------------------ products
+def _products_in_order():
+    """New products first, then those in progress, completed ones last; latest change first within each.
+    In demo mode the product built live stays at the top throughout."""
+    lead = demo_state.FRESH[0] if demo_state.SESSION else ""
+
+    def rank(p):
+        if p["name"] == lead:
+            return -1
+        st = store.stage_status(p["id"])
+        if all(s["status"] in ("approved", "locked") and s["approved_version"] and not s.get("stale") for s in st):
+            return 2
+        return 1 if q1("SELECT id FROM stage_artifact WHERE product_id=?", (p["id"],)) else 0
+
+    return sorted(q("SELECT * FROM data_product ORDER BY updated_at DESC"), key=rank)          # a stable sort keeps the date order
+
+
 @router.get("/products")
 def products(u=Depends(user)):
-    return [product_summary(p) for p in q("SELECT * FROM data_product ORDER BY updated_at DESC")]
+    return [product_summary(p) for p in _products_in_order()]
 
 
 class NewProduct(BaseModel):
@@ -212,6 +247,9 @@ def new_product(b: NewProduct, u=Depends(editor)):
     pk = b.template_pack or (packs.get(None) or {}).get("id", "")
     pid = x("INSERT INTO data_product(name,description,target_platform,model_style,template_pack,owner,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
             (b.name.strip(), b.description, b.target_platform, b.model_style, pk, u["username"], n, n))
+    saved = demo_state.saved_product(demo_state.fresh(b.name))
+    if saved and saved.get("source_selection"):              # demo: the sources chosen when the product was prepared
+        x("UPDATE data_product SET source_selection=? WHERE id=?", (saved["source_selection"], pid))
     audit(u["username"], "product.create", b.name, pid)
     return product_summary(get_product(pid))
 
@@ -2245,11 +2283,19 @@ def bundle_action(pid: int, action: str, body: BundleRun, u=Depends(editor)):
     if action in ("deploy", "run") and env != "dev" and (b["state"] not in ("approved", "locked") or b["stale"]):
         raise HTTPException(409, f"Approve the Build stage before you {action} to {env}. Only dev is open without approval.")
     pl = b["content"]["pipelines"]
-    key = f"bundle-{pid}-{action}-{env}"
+    key = f"bundle-{re.sub(r'[^a-z0-9]+', '-', get_product(pid)['name'].lower()).strip('-')}-{action}-{env}"
     if demo_state.SESSION:                                   # nothing is sent to Databricks
-        res = {"ok": True, "command": "sign in", "output": "Signed in."} if action == "signin" else guard(demo_state.replay, key)
-        res["recorded"] = True
-        audit(u["username"], f"bundle.{action}", env, pid, {"ok": res["ok"], "recorded": True})
+        if action != "signin" and demo_state.recorded(key):   # a real result saved earlier comes first
+            res = guard(demo_state.replay, key)
+        else:
+            try:
+                res = {**bundle_cli.sample(action, env, pl["files"], pl.get("settings") or {}), "demo": True}
+            except ValueError as ex:
+                raise HTTPException(409, str(ex))
+            time.sleep(2)                                    # long enough for the audience to see it working
+        if action in ("run", "result") and get_product(pid)["name"] == demo_state.FRESH[0]:
+            res["url"] = "/demo-files/job-run.pdf"           # "Open in browser" shows the saved picture of the run
+        audit(u["username"], f"bundle.{action}", env, pid, {"ok": res["ok"], "demo": True})
         return res
     try:
         res = bundle_cli.run(pid, action, env, pl["files"], pl.get("settings") or {})
@@ -2312,7 +2358,7 @@ def _days(a, b):
 @router.get("/portfolio")
 def portfolio(u=Depends(user)):
     published, flight, attention, retired, products = [], [], [], [], []
-    for p in q("SELECT * FROM data_product ORDER BY updated_at DESC"):
+    for p in _products_in_order():
         pid = p["id"]
         st = store.stage_status(pid)
         rel = q1("SELECT * FROM release WHERE product_id=? AND state='published' ORDER BY id DESC LIMIT 1", (pid,))

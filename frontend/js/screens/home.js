@@ -52,7 +52,7 @@ export default async function render(ctx) {
     const i = current(p), seg = x => { const k = done(x) ? 'approved' : x.status === 'locked' || x.status === 'ready' ? '' : x.status; return `<i class="${esc(k)}" title="${esc(x.title)}: ${esc(k === 'stale' ? 'out of date' : k.replace('_', ' ') || 'not done')}"></i>`; };
     return `<div class="small">${i < 0 ? 'All steps approved' : `Step ${i + 1} of ${p.stages.length} &middot; ${esc(p.stages[i].title)}`}</div><div class="pc-bar">${p.stages.map(seg).join('')}</div>`;
   };
-  const rowMenu = (b, p) => popMenu(b, [{ label: 'Open product', run: () => ctx.go('#/products/' + p.id) }, { label: 'Engagement pack', run: () => ctx.go(`#/products/${p.id}/pack`) },
+  const rowMenu = (b, p) => popMenu(b, [{ label: 'Open product', run: () => ctx.go(`#/products/${p.id}/open`) }, { label: 'Engagement pack', run: () => ctx.go(`#/products/${p.id}/pack`) },
     ...(isEditor() ? [{ label: 'Edit', run: async () => { if (await editProduct(p)) ctx.reload(); } }, { label: 'Delete', run: async () => { if (await deleteProduct(p)) ctx.reload(); } }] : [])]);
   const draw = () => {
     $$('[data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-pressed', b.dataset.v === view); });
@@ -63,12 +63,12 @@ export default async function render(ctx) {
       const titles = [...prods[0].stages.map(x => x.title), 'Done'];
       const col = x => { const i = current(x); return i < 0 ? titles.length - 1 : i; };
       $('#list').innerHTML = `<div style="display:grid;grid-template-columns:repeat(${titles.length},minmax(130px,1fr));gap:8px;padding:10px;overflow:auto">${titles.map((t, i) => `<div style="background:var(--bg);border-radius:8px;padding:6px;min-height:200px"><div class="bold small" style="padding:4px 6px">${esc(t)} <span class="muted">${rows.filter(x => col(x) === i).length}</span></div>${rows.filter(x => col(x) === i).map(x => `<div class="card" style="padding:8px;margin:0 0 6px;cursor:pointer" data-open="${x.id}"><b>${esc(x.name)}</b><div class="small muted">${esc(x.target_platform)} / ${esc(x.model_style)}</div>${pill(x.state.replace(' ', '-'), x.state)}${x.blocking ? `<div class="small" style="color:var(--red)">${x.blocking} blocking Q</div>` : ''}</div>`).join('')}</div>`).join('')}</div>`;
-      $$('[data-open]').forEach(c => c.onclick = () => ctx.go('#/products/' + c.dataset.open));
+      $$('[data-open]').forEach(c => c.onclick = () => ctx.go(`#/products/${c.dataset.open}/open`));
       return;
     }
-    $('#list').innerHTML = `<div style="overflow-x:auto"><table class="tbl pc-tbl"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Data product</th><th>Progress</th><th>State</th><th>Questions</th><th>Owner</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(p => `<tr class="r" data-id="${p.id}"><td data-stop><input type="checkbox" class="cb" data-id="${p.id}" aria-label="Select ${esc(p.name)}" ${sel.has(p.id) ? 'checked' : ''}></td><td><a class="n" href="#/products/${p.id}">${esc(p.name)}</a><div class="small muted">${esc(p.target_platform)} &middot; ${esc(p.model_style)}</div></td><td>${progress(p)}</td><td>${pill(p.state.replace(' ', '-'), p.state)}</td><td class="small" style="color:${p.blocking ? 'var(--red)' : 'inherit'}">${p.blocking ? p.blocking + ' blocking' : p.open_questions ? p.open_questions + ' open' : '<span class="muted">None</span>'}</td><td>${avatar(p.owner)}</td><td class="muted small">${ago(p.updated_at)}</td><td data-stop class="nowrap"><a class="btn sm pc-next" href="#/products/${p.id}">Open</a> <button class="btn sm" data-menu="${p.id}" title="Actions">&#8943;</button></td></tr>`).join('')}</tbody></table></div>`;
+    $('#list').innerHTML = `<div style="overflow-x:auto"><table class="tbl pc-tbl"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Data product</th><th>Progress</th><th>State</th><th>Questions</th><th>Owner</th><th>Updated</th><th></th></tr></thead><tbody>${rows.map(p => `<tr class="r" data-id="${p.id}"><td data-stop><input type="checkbox" class="cb" data-id="${p.id}" aria-label="Select ${esc(p.name)}" ${sel.has(p.id) ? 'checked' : ''}></td><td><a class="n" href="#/products/${p.id}/open">${esc(p.name)}</a><div class="small muted">${esc(p.target_platform)} &middot; ${esc(p.model_style)}</div></td><td>${progress(p)}</td><td>${pill(p.state.replace(' ', '-'), p.state)}</td><td class="small" style="color:${p.blocking ? 'var(--red)' : 'inherit'}">${p.blocking ? p.blocking + ' blocking' : p.open_questions ? p.open_questions + ' open' : '<span class="muted">None</span>'}</td><td>${avatar(p.owner)}</td><td class="muted small">${ago(p.updated_at)}</td><td data-stop class="nowrap"><a class="btn sm pc-next" href="#/products/${p.id}/open">Open</a> <button class="btn sm" data-menu="${p.id}" title="Actions">&#8943;</button></td></tr>`).join('')}</tbody></table></div>`;
     $$('[data-menu]').forEach(b => b.onclick = e => { e.stopPropagation(); rowMenu(b, prods.find(x => x.id === +b.dataset.menu)); });
-    $$('#list tr.r').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-stop],a')) return; detail(+tr.dataset.id); });
+    $$('#list tr.r').forEach(tr => tr.onclick = e => { if (e.target.closest('[data-stop],a')) return; ctx.go(`#/products/${tr.dataset.id}/open`); });
     $$('.cb').forEach(c => c.onchange = () => { c.checked ? sel.add(+c.dataset.id) : sel.delete(+c.dataset.id); bulk(); });
     $('#all').onchange = e => { rows.forEach(p => e.target.checked ? sel.add(p.id) : sel.delete(p.id)); draw(); bulk(); };
   };
@@ -101,11 +101,13 @@ export default async function render(ctx) {
   async function newProduct() {
     const packs = await api('/templates');
     const pls = (await api('/platforms')).platforms.filter(x => x.enabled);
+    const d = S.me.demo_new && !prods.some(x => x.name.toLowerCase() === S.me.demo_new.name.toLowerCase()) ? S.me.demo_new : {};   // demo: filled in ready
+    const chosen = (v, want) => (v === want ? ' selected' : '');
     const r = await modal({
-      title: 'New data product', body: `<label class="f"><span>Name</span><input id="npn" placeholder="e.g. Patient 360"></label><label class="f"><span>Description</span><textarea id="npd" rows="2"></textarea></label>
-      <div class="grid g2" style="grid-template-columns:1fr 1fr"><label class="f"><span>Target platform</span><select id="npp">${pls.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+      title: 'New data product', body: `<label class="f"><span>Name</span><input id="npn" placeholder="e.g. Patient 360" value="${esc(d.name || '')}"></label><label class="f"><span>Description</span><textarea id="npd" rows="2">${esc((d.description || '').trim())}</textarea></label>
+      <div class="grid g2" style="grid-template-columns:1fr 1fr"><label class="f"><span>Target platform</span><select id="npp">${pls.map(x => `<option value="${esc(x.id)}"${chosen(x.id, d.target_platform)}>${esc(x.name)}</option>`).join('')}</select></label>
       <label class="f"><span>Model style</span><select id="nps"><option value="kimball">Kimball (dimensional)</option></select></label></div>
-      <label class="f"><span>Template pack</span><select id="npk">${packs.filter(p => p.valid).map(p => `<option value="${esc(p.id)}">${esc(p.name)} v${esc(p.version)}</option>`).join('')}</select></label>
+      <label class="f"><span>Template pack</span><select id="npk">${packs.filter(p => p.valid).map(p => `<option value="${esc(p.id)}"${chosen(p.id, d.template_pack)}>${esc(p.name)} v${esc(p.version)}</option>`).join('')}</select></label>
       <p class="muted small">Data Vault 2.0, medallion and 3NF styles arrive in phase 2. See Help: Roadmap.</p>`,
       buttons: [{ label: 'Cancel', value: null }, { label: 'Create', primary: true, collect: o => { const n = $('#npn', o).value.trim(); if (!n) { $('#npn', o).focus(); return undefined; } return { name: n, description: $('#npd', o).value, target_platform: $('#npp', o).value, model_style: $('#nps', o).value, template_pack: $('#npk', o).value }; } }],
     });

@@ -9,7 +9,7 @@ const files = st => st.content.pipelines.files.map(f => f.name);
 const rootFile = st => files(st).find(n => n === 'bundle/databricks.yml' || n === 'dbt/databricks.yml');
 
 // the run's page on Databricks: given by Check result, printed in the output by Run job
-const link = done => [done.url, (/Run URL:\s*(\S+)/.exec(done.output || '') || [])[1]].find(u => /^https:\/\//.test(u || '')) || '';
+const link = done => [done.url, (/Run URL:\s*(\S+)/.exec(done.output || '') || [])[1]].find(u => /^(https:\/\/|\/demo-files\/)/.test(u || '')) || '';
 
 export function view(st) {
   const root = rootFile(st);
@@ -30,7 +30,7 @@ export function view(st) {
       <div class="ds-line" style="flex-wrap:wrap"><label class="small">Environment <select id="dbEnv">${ENVS.map(e => `<option ${e === target ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
         ${st.editor ? '<button type="button" class="btn sm" data-cmd="signin" title="Opens the Databricks sign-in page in a browser on this machine">Sign in</button><button type="button" class="btn sm" data-cmd="validate">Validate</button><button type="button" class="btn p sm" data-cmd="deploy">Deploy</button><button type="button" class="btn sm" data-cmd="run">Run job</button><button type="button" class="btn sm" data-cmd="result" title="How the latest run ended">Check result</button>' : '<span class="small muted">Only Architects and Admins can run commands.</span>'}
         <span class="small muted" id="dbCli">Checking the Databricks CLI...</span></div>
-      ${done ? `<div class="small" style="margin-top:8px"><span class="pill ${done.ok ? 'ok' : 'failed'}">${esc(done.state || (!done.ok ? 'failed' : done.cmd === 'run' ? 'started' : 'succeeded'))}</span> <span class="mono">${esc(done.command)}</span>${done.recorded ? ' <span class="pill neutral" title="Saved from an earlier real run. Nothing was sent to Databricks.">recorded</span>' : ''}${done.cmd === 'run' && done.ok ? ' <span class="muted">The job is running on Databricks: click Check result to see how it ends.</span>' : ''}</div>${link(done) ? `<div class="ds-line" style="margin-top:6px"><a class="btn sm" href="${esc(link(done))}" target="_blank" rel="noopener">Open in browser &#8599;</a><button type="button" class="btn sm" id="dbCopy">Copy link</button></div>` : ''}<pre class="mono small db-out">${esc(done.output)}</pre>` : ''}</div>
+      ${done ? `<div class="small" style="margin-top:8px"><span class="pill ${done.ok ? 'ok' : 'failed'}">${esc(done.state || (!done.ok ? 'failed' : done.cmd === 'run' ? 'started' : 'succeeded'))}</span> <span class="mono">${esc(done.command)}</span>${done.recorded ? ' <span class="pill neutral" title="Saved from an earlier real run. Nothing was sent to Databricks.">recorded</span>' : ''}${done.demo ? ' <span class="pill neutral" title="Demo mode: a sample message. Nothing was sent to Databricks.">demo</span>' : ''}${done.cmd === 'run' && done.ok ? ' <span class="muted">The job is running on Databricks: click Check result to see how it ends.</span>' : ''}</div>${link(done) ? `<div class="ds-line" style="margin-top:6px"><a class="btn sm" href="${esc(link(done))}" target="_blank" rel="noopener">Open in browser &#8599;</a><button type="button" class="btn sm" id="dbCopy">Copy link</button></div>` : ''}<pre class="mono small db-out">${esc(done.output)}</pre>` : ''}</div>
   </div>`;
 }
 
@@ -103,7 +103,7 @@ export function bind(st) {
     return { email: v('dbMail'), success_email: v('dbOk'), retries: +v('dbRetry'), timeout_min: +v('dbTimeout') || 0, max_runs: +v('dbRuns'),
       tags: v('dbTags'), group: v('dbGroup'), level: v('dbLevel'), extra: v('dbExtra') };
   });
-  if ($('#dbCopy')) $('#dbCopy').onclick = () => navigator.clipboard.writeText(link(last[st.pid])).then(() => toast('Link copied'), () => toast('Could not copy. Select the link in the output.', 'err'));
+  if ($('#dbCopy')) $('#dbCopy').onclick = () => navigator.clipboard.writeText(new URL(link(last[st.pid]), location.origin).href).then(() => toast('Link copied'), () => toast('Could not copy. Select the link in the output.', 'err'));
   $('#dbEnv').onchange = e => { target = e.target.value; };
   api(`/products/${st.pid}/bundle/status`).then(s => {
     const c = $('#dbCli');

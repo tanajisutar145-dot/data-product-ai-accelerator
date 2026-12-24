@@ -1,6 +1,7 @@
 data/
 demo-master*/
 demo-run/
+demo-showcase/
 __pycache__/
 *.pyc
 .venv/

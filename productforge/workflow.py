@@ -9,6 +9,16 @@ from .config import STAGES, STAGE_TITLES, DEMO_DATA
 from .store import PFError
 
 
+def demo_replay(stage):
+    """In demo mode, a product that starts empty gets its saved stage instead of a newly generated one."""
+    def wrap(fn):
+        def run(pid, actor, *a, **k):
+            from . import demo_state
+            return demo_state.load_stage(pid, stage, actor) or fn(pid, actor, *a, **k)
+        return run
+    return wrap
+
+
 def product(pid):
     p = q1("SELECT * FROM data_product WHERE id=?", (pid,))
     if not p:
@@ -119,6 +129,7 @@ def _empty_spec():
     return {"purpose": "", "entities": [], "kpis": [], "grain": "", "consumers": "", "latency": "", "retention": "", "sensitivity": "", "assumptions": [], "objective": "", "stories": [], "nfr": {}, "acceptance": []}
 
 
+@demo_replay("intake")
 def generate_intake(pid, actor):
     p = product(pid)
     cur = _content(pid, "intake")
@@ -203,6 +214,7 @@ def _build_mapping(pid, prof, cur):
     return m, qs
 
 
+@demo_replay("sources")
 def generate_sources(pid, actor, connection_ids=None):
     """Stage 2: profile the sources, then decide reuse / extend / create for every dataset. One version, one approval."""
     store.require_unlocked(pid, "sources")
@@ -223,6 +235,7 @@ def rebuild_mapping(pid, c):
     return c
 
 
+@demo_replay("model")
 def generate_model(pid, actor):
     store.require_unlocked(pid, "model")
     p = product(pid)
@@ -367,6 +380,7 @@ def regenerate_build_file(pid, name, actor):
     store.update_current(pid, "build", mut, actor, f"regenerated {name}")
 
 
+@demo_replay("build")
 def generate_build(pid, actor, platform=None, env=None):
     store.require_unlocked(pid, "build")
     p = product(pid)
@@ -440,6 +454,7 @@ def run_deploy(pid, actor, env):
     return res
 
 
+@demo_replay("contract")
 def generate_contract(pid, actor):
     store.require_unlocked(pid, "contract")
     p = product(pid)
@@ -469,6 +484,7 @@ def save_contract_fields(pid, actor, fields):
     return store.update_current(pid, "contract", mut, actor, "contract fields")
 
 
+@demo_replay("quality")
 def generate_quality(pid, actor):
     store.require_unlocked(pid, "quality")
     p = product(pid)
@@ -726,6 +742,7 @@ def check_publishable(pid):
         raise PFError("Not ready to publish: " + "; ".join(bad) + ".", 409)
 
 
+@demo_replay("publish")
 def generate_publish(pid, actor):
     store.require_unlocked(pid, "publish")
     p = product(pid)

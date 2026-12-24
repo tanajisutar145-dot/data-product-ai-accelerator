@@ -1,5 +1,5 @@
 # Starts ProductForge. Usage: .\start.ps1 [-Port 8000]
-param([int]$Port = 8000, [switch]$Warehouses, [switch]$Demo)   # -Warehouses also installs the Snowflake and Databricks drivers
+param([int]$Port = 8000, [switch]$Warehouses, [switch]$Demo, [switch]$Live)   # -Warehouses also installs the Snowflake and Databricks drivers
 Set-Location $PSScriptRoot
 
 function Find-Python {
@@ -50,8 +50,8 @@ while ($owner) {
     if ($Port -gt 8100) { Write-Host "No free port found between 8000 and 8100." -ForegroundColor Red; exit 1 }
     $owner = Get-PortOwner $Port
 }
-# -Demo runs on a throwaway copy of the saved demo state. Without it, the app uses the data folder.
-if ($Demo) {
+# Demo mode is the default once a demo state is saved: the app runs on a throwaway copy of it. -Live starts on the data folder instead.
+if ($Demo -or (-not $Live -and (Test-Path (Join-Path $PSScriptRoot 'demo-master\productforge.db')))) {
     $master = Join-Path $PSScriptRoot 'demo-master'
     $run = Join-Path $PSScriptRoot 'demo-run'
     if (-not (Test-Path (Join-Path $master 'productforge.db'))) { Write-Host "No saved demo state yet. Start without -Demo and use 'Save as demo state'." -ForegroundColor Red; exit 1 }
