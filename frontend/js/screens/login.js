@@ -11,6 +11,10 @@ export default async function render(ctx) {
   ${demo.users.length ? `<div class="demo"><b>Demo workspace.</b> Click a role to fill the form (password: <span class="mono">${esc(demo.password)}</span>).<br>${demo.users.map(u => `<a data-u="${esc(u.username)}">${esc(u.username)} <span class="muted">(${esc(u.role)})</span></a>`).join('')}</div>` : ''}
   <p class="muted small" style="margin-top:14px">Need help? <a href="#/help">Open the UI guide</a> after signing in, or press F1.</p></div>`;
   ctx.main.querySelectorAll('[data-u]').forEach(a => a.onclick = () => { $('#u').value = a.dataset.u; $('#p').value = demo.password; $('#p').focus(); });
+  if (demo.users.some(u => u.username === 'demo')) {          // demo workspace: ready to sign in
+    $('#u').value = 'demo'; $('#p').value = demo.password;
+    $('#lf button').focus();
+  }
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     try {
