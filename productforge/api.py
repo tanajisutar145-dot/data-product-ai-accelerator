@@ -1500,6 +1500,8 @@ def conn_del(cid: int, u=Depends(admin)):
 @router.post("/connections/{cid}/test")
 def conn_test(cid: int, u=Depends(admin)):
     c = q1("SELECT * FROM connection WHERE id=?", (cid,))
+    if demo_state.SESSION and c and c["kind"] == "databricks":
+        return {"ok": True, "message": "Connected (demo)."}
     try:
         cn = open_connector(c)
         t = cn.test() if hasattr(cn, "test") else cn.tables()
@@ -1808,6 +1810,8 @@ def platform_catalog(pid: int, connection_id: int, database: str = "", schemas: 
     get_product(pid)
     row = _source_conn(connection_id)
     chosen = [s for s in schemas.split(",") if s]
+    if demo_state.SESSION and row["kind"] in source_scope.WAREHOUSES:
+        return demo_state.catalog(database, chosen)
     try:
         out = {"databases": source_scope.databases(row), "schemas": source_scope.schemas(row, database), "tables": []}
         if row["kind"] not in source_scope.WAREHOUSES or chosen:      # a warehouse lists tables once schemas are picked
@@ -2268,7 +2272,7 @@ class BundleRun(BaseModel):
 def bundle_status(pid: int, u=Depends(user)):
     get_product(pid)
     b = store.current(pid, "build")
-    return {"cli": bundle_cli.version(), "approved": bool(b and b["state"] in ("approved", "locked") and not b["stale"])}
+    return {"cli": "Demo mode" if demo_state.SESSION else bundle_cli.version(), "approved": bool(b and b["state"] in ("approved", "locked") and not b["stale"])}
 
 
 @router.post("/products/{pid}/bundle/{action}")

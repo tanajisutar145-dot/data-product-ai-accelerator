@@ -201,7 +201,7 @@ async function renderStatus() {
   let conns = [];
   try { conns = await api('/connections'); } catch (e) { /* ignore */ }
   const t = conns.find(c => c.role === 'target') || conns.find(c => c.role === 'any');
-  $('#statusbar').innerHTML = `<span><span class="dot"></span>${t ? 'Target: ' + esc(t.name) : 'No target connection'}</span><span>${conns.filter(c => c.role !== 'target').length} source connection(s), read-only</span><span>AI: ${esc(S.me.ai.mode)}${S.me.ai.metadata_only ? ' &middot; metadata only' : ''}</span><span class="sp"></span><span>ProductForge v${esc(S.me.version)}</span>`;
+  $('#statusbar').innerHTML = `<span><span class="dot"></span>${t ? 'Target: ' + esc(t.name) : 'No target connection'}</span><span>${conns.filter(c => c.role !== 'target').length} source connection(s), read-only</span>${S.me.session ? '' : `<span>AI: ${esc(S.me.ai.mode)}${S.me.ai.metadata_only ? ' &middot; metadata only' : ''}</span>`}<span class="sp"></span><span>ProductForge v${esc(S.me.version)}</span>`;
 }
 
 // ------------------------------------------------------------------ drawers, prefs

@@ -1,4 +1,4 @@
-import { api, esc, $, $$, act, toast, modal, ask, confirmBox, pill, cls } from '../../lib.js';
+import { api, esc, $, $$, act, toast, modal, ask, confirmBox, pill, cls, roleIs } from '../../lib.js';
 import { panel, bindPanel } from './design.js';
 
 export const exportFormats = [['Model document (Word)', 'docx'], ['Model document (Markdown)', 'md'], ['Decision log (Markdown)', 'adr'], ['Excel dictionary', 'xlsx'], ['PlantUML (UML class)', 'plantuml'], ['Mermaid (ER)', 'mermaid'], ['DBML', 'dbml'], ['XMI (ERwin, Sparx EA, PowerDesigner)', 'xmi'], ['Canonical model (JSON)', 'json']];
@@ -144,11 +144,16 @@ const VIEW_FORMATS = { png: 'PNG image', jpg: 'JPEG image', svg: 'SVG image', pl
 const CODE_EXT = { plantuml: 'puml', mermaid: 'mmd', dbml: 'dbml' };
 function viewModel(st) {
   const code = async kind => (await api(`/products/${st.pid}/export?stage=model&format=${kind}&version=${st.a.version}`, { raw: true })).text();
-  modal({ title: 'View model', xl: true, buttons: [{ label: 'Close', value: true }],
+  // editing happens on Generated model; a version in review is sent back to draft first
+  const reopen = !st.viewingOld && st.a.state === 'in_review' && roleIs('approver', 'reviewer', 'admin');
+  const label = reopen ? 'Reopen and edit' : st.editable ? 'Edit model' : '';
+  modal({ title: 'View model', xl: true, buttons: [{ label: 'Close', value: null }, ...(label ? [{ label, primary: true, value: 'edit' }] : [])],
     body: `<div class="row wrap" style="margin-bottom:6px;gap:8px"><label class="small">Download as <select id="vFmt">${Object.entries(VIEW_FORMATS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><button class="btn sm p" id="vGet">Download</button><button class="btn sm" id="vCopy" disabled title="Copy works for PlantUML, Mermaid and DBML">Copy</button></div>
       <span hidden><button data-img="png"></button><button data-img="jpg"></button><button data-img="svg"></button></span><div class="diagram-pop">${diagram(st.content)}</div>`,
     onMount: o => {
       bindImage(o, 'data-model');
+      // a click on a table goes straight to editing it
+      if (label) $$('.ent', o).forEach(g => { g.style.cursor = 'pointer'; g.onclick = () => { selEnt = g.dataset.e; [...document.querySelectorAll('button')].find(b => b.textContent.trim() === label)?.click(); }; });
       const sel = $('#vFmt', o);
       sel.onchange = () => { $('#vCopy', o).disabled = !CODE_EXT[sel.value]; };
       $('#vCopy', o).onclick = async () => { await navigator.clipboard.writeText(await code(sel.value)); toast('Copied'); };
@@ -157,7 +162,12 @@ function viewModel(st) {
         if (!CODE_EXT[k]) { $(`[data-img="${k}"]`, o).click(); return; }
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await code(k)], { type: 'text/plain' })); a.download = `data-model.${CODE_EXT[k]}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       };
-    } });
+    } }).then(async choice => {
+    if (choice !== 'edit') return;
+    if (reopen && !(await act(() => api(`/products/${st.pid}/stage/model/request-changes`, { method: 'POST', body: { reason: 'Reopened to edit the model' } }), 'Back in draft. Submit it again when you are done.'))) return;
+    setSection('model');
+    st.ctx.reload();
+  });
 }
 
 function draw(st) {

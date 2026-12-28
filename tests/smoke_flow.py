@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from productforge.main import app
 
 def login(c, u):
-    r = c.post("/api/auth/login", json={"username": u, "password": "productforge"}); assert r.status_code == 200, r.text
+    r = c.post("/api/auth/login", json={"username": u, "password": "demo"}); assert r.status_code == 200, r.text
     return {"Authorization": "Bearer " + r.json()["token"]}
 
 with TestClient(app) as c:

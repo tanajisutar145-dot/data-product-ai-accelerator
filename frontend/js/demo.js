@@ -7,7 +7,7 @@ import { S, api } from './lib.js';
 const KEY = 'pf_demo_mode';
 // only in a demo session (Demo mode on), so sample text never lands in real data
 export const demoAvailable = () => !!(S.user && S.user.role === 'demo' && S.me && S.me.session);
-export const demoOn = () => demoAvailable() && localStorage.getItem(KEY) === '1';
+export const demoOn = () => demoAvailable() && localStorage.getItem(KEY) !== '0';     // on unless turned off in this browser
 export const setDemo = on => localStorage.setItem(KEY, on ? '1' : '0');
 
 let sample = null;       // ready-made inputs from the server

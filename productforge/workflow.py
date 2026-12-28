@@ -290,7 +290,10 @@ def known_locations(pid):
 def source_locations(p):
     """Where each selected table of a Databricks or Snowflake connection really is, as catalog.schema.table.
     Returns {} when the platform cannot be reached, so the last known places are kept."""
+    from . import demo_state
     from .engines import source_scope
+    if demo_state.SESSION:
+        return demo_state.locations()
     picked = {}
     for it in (jl(p.get("source_selection"), None) or {}).get("sources", []):
         picked.setdefault(it["connection_id"], []).append(it)

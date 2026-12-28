@@ -101,10 +101,10 @@ export default async function render(ctx) {
   const mainBtns = btns.filter(b => !moreBtns.includes(b));
   const moreHtml = moreBtns.length ? `<div class="moremenu"><button class="btn" id="bMore" aria-haspopup="true">&#8943; More</button><div class="more-list hide" id="moreList">${moreBtns.join('')}</div></div>` : '';
   ctx.main.innerHTML = `<div class="crumb" id="crumb"></div>
-  <div class="head" style="align-items:flex-start"><div><div class="row wrap"><h1 title="${esc(`Step ${idx + 1} of ${ORDER.length}. ${hint}`)}">${esc(TITLES[stage])}</h1>
+  <div class="head" style="align-items:flex-start"><div><div class="row wrap"><h1 class="st-prod" title="${esc(prod.name)}">${esc(prod.name)}</h1><span class="st-sep">&rsaquo;</span><h1 title="${esc(`Step ${idx + 1} of ${ORDER.length}. ${hint}`)}">${esc(TITLES[stage])}</h1>
     ${a ? `<select id="verSel" aria-label="Version">${d.versions.map(v => `<option value="${v.version}" ${v.version === a.version ? 'selected' : ''}>v${v.version} - ${esc(v.state)}</option>`).join('')}</select>${stateChip(a.stale ? 'stale' : a.state)}` : pill('ready', 'Not started')}
     <label class="small">Domain pack <select id="domSel" ${editor ? '' : 'disabled'}><option value="${esc(prod.template_pack || '')}">${esc(prod.template_pack || '-')}</option></select></label>
-    <span class="pill neutral" title="Data sent to the AI provider">AI: ${esc(S.me.ai.mode)}</span><span id="notes" class="row wrap" style="gap:6px"></span>
+    ${S.me.session ? '' : `<span class="pill neutral" title="Data sent to the AI provider">AI: ${esc(S.me.ai.mode)}</span>`}<span id="notes" class="row wrap" style="gap:6px"></span>
     ${assumed.length && a && ['draft', 'edited', 'in_review'].includes(a.state) ? `<button class="btn sm" id="bAssume" title="Shown to the approver">&#9888; ${assumed.length} assumption${assumed.length > 1 ? 's' : ''}</button>` : ''}</div></div><span class="sp"></span><div class="row wrap">${mainBtns.join('')}${moreHtml}</div></div>
   ${stepper(prod, stage)}
   <div class="stage-scroll">

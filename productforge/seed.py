@@ -4,7 +4,7 @@ import json
 from . import db, packs
 from .connectors import open_connector
 
-DEMO_PASSWORD = "productforge"      # demo only. Change in Admin for real engagements.
+DEMO_PASSWORD = "demo"      # demo only. Change in Admin for real engagements.
 USERS = [("admin", "Alex Admin", "admin"), ("architect", "Jordan Doe", "architect"), ("architect2", "Mia Kim", "architect"),
          ("reviewer", "Riley Reviewer", "reviewer"), ("approver", "A. Rao", "approver"), ("approver2", "Sam Approver", "approver"),
          ("demo", "Demo Superuser", "demo")]

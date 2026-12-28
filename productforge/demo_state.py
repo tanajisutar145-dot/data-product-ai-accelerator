@@ -1,7 +1,8 @@
-"""Demo sessions. The saved demo state (demo-master) is never written during a demo: the app runs on a copy (demo-run),
+"""Demo sessions. The saved demo state (demo/state/saved) is never written during a demo: the app runs on a copy (demo/state/run),
 which Reset demo replaces from the master. Databricks and GitHub are not contacted in a session: results recorded from real runs are replayed."""
 import json
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -11,13 +12,14 @@ from . import config, db
 from .config import ROOT
 from .store import PFError
 
-MASTER = ROOT / "demo-master"
-RUN = ROOT / "demo-run"
+STATE = ROOT / "demo" / "state"                            # all demo databases; ignored by Git
+MASTER = STATE / "saved"
+RUN = STATE / "run"
 SESSION = os.environ.get("PRODUCTFORGE_DEMO_SESSION") == "1"
 HOME = ROOT / "data" if config.DATA.resolve() == RUN.resolve() else config.DATA      # the working data, used when demo mode is off
 FOLDERS = ("requirements", "samples", "recorded")          # files that travel with the database
 FRESH = ("Patient 360",)                                   # not in the demo until created with New; each phase then loads its saved, approved version
-SHOWCASE = ROOT / "demo-showcase" / "showcase.db"          # finished products that exist only in demo mode
+SHOWCASE = STATE / "showcase" / "showcase.db"          # finished products that exist only in demo mode
 PRODUCT_TABLES = ("question", "comment", "todo", "release", "release_check", "release_note", "hidden_file", "git_push", "deployment", "audit_log", "notification")
 
 
@@ -48,10 +50,11 @@ def save():
     if SESSION:
         raise PFError("A demo session cannot change the saved demo state. Start the app without -Demo to save it.", 409)
     if MASTER.exists():
-        MASTER.rename(ROOT / f"demo-master-{time.strftime('%Y%m%d-%H%M%S')}")
-    MASTER.mkdir()
+        MASTER.rename(STATE / f"saved-{time.strftime('%Y%m%d-%H%M%S')}")
+    MASTER.mkdir(parents=True)
     _copy_db(config.DB_PATH, MASTER / "productforge.db")
     _copy_folders(config.DATA, MASTER)
+    anonymise(MASTER / "productforge.db")
     return saved_at()
 
 
@@ -104,11 +107,14 @@ def switch(on):
         if on:
             if RUN.exists():
                 shutil.rmtree(RUN)
-            RUN.mkdir()
+            RUN.mkdir(parents=True)
             _copy_db(MASTER / "productforge.db", RUN / "productforge.db")
             _copy_folders(MASTER, RUN)
         config.DATA = db.DATA = folder
         config.DB_PATH = db.DB_PATH = folder / "productforge.db"
+        if not on:                                   # the working data may not exist yet, or was deleted: set it up empty
+            from . import seed
+            seed.seed()
         _keep_signed_in(db.DB_PATH, sessions)
         SESSION = on
         if on:
@@ -251,6 +257,59 @@ def load_stage(pid, stage, actor):
                     _insert(con, t, v)
         con.close()
     return store.current(pid, stage)
+
+
+# what a saved demo state shows instead of the real Databricks connection
+DUMMY_HOST = "your-workspace.cloud.databricks.com"
+DUMMY = {"server_hostname": DUMMY_HOST, "http_path": "/sql/1.0/warehouses/demo", "access_token": "dummy"}
+HOSTS = re.compile(r"[\w-]+(?:\.[\w-]+)*\.(?:cloud\.databricks\.com|azuredatabricks\.net)")
+
+
+def anonymise(path):
+    """Give a SAVED demo state's Databricks connection dummy values. It stays active; the working data is not touched."""
+    con = sqlite3.connect(path, timeout=30)
+    try:
+        con.execute("PRAGMA secure_delete=ON")
+        real = set()                                         # the real values, to replace wherever they were copied to
+        with con:
+            for cid, text in con.execute("SELECT id,config_json FROM connection WHERE kind='databricks'").fetchall():
+                cfg = json.loads(text or "{}")
+                real.update(str(cfg[k]) for k in DUMMY if len(str(cfg.get(k) or "")) >= 8 and cfg[k] != DUMMY[k])
+                cfg.update(DUMMY)
+                con.execute("UPDATE connection SET config_json=?, enabled=1 WHERE id=?", (json.dumps(cfg), cid))
+            for table, cols in _tables(con).items():
+                for col in cols:
+                    changed = []
+                    for row, value in con.execute(f'SELECT rowid,"{col}" FROM "{table}" WHERE typeof("{col}")=\'text\'').fetchall():
+                        new = value
+                        for old in real:
+                            new = new.replace(old, "dummy")
+                        new = HOSTS.sub(DUMMY_HOST, new)
+                        if new != value:
+                            changed.append((new, row))
+                    con.executemany(f'UPDATE "{table}" SET "{col}"=? WHERE rowid=?', changed)
+        con.execute("VACUUM")                                # so the old values are not left in the file
+    finally:
+        con.close()
+
+
+def catalog(database, schemas):
+    """In demo mode the lists of catalogs, schemas and tables come from the saved profile: nothing is read from Databricks."""
+    found = _saved(FRESH[0], "sources")
+    tables = [t for s in ((found[0].get("profile") or {}).get("sources") or []) for t in s.get("tables", [])] if found else []
+    where = [str(t.get("location") or "").split(".") for t in tables]
+    where = [w for w in where if len(w) == 3]
+    selection = json.loads((saved_product(FRESH[0]) or {}).get("source_selection") or "{}")
+    names = {w[1] for w in where} | {x for i in selection.get("sources", []) for x in i.get("schemas", [])}
+    return {"databases": sorted({w[0] for w in where}), "schemas": sorted(names),
+            "tables": sorted({w[2] for w in where if w[1] in schemas})}
+
+
+def locations():
+    """Where each source table is (catalog.schema.table), from the saved profile, so demo mode never asks Databricks."""
+    found = _saved(FRESH[0], "sources")
+    sources = (found[0].get("profile") or {}).get("sources") or [] if found else []
+    return {f"{s.get('name')}.{t.get('name')}": t["location"] for s in sources for t in s.get("tables", []) if t.get("location")}
 
 
 def _file(key) -> Path:

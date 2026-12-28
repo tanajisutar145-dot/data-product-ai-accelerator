@@ -51,9 +51,9 @@ while ($owner) {
     $owner = Get-PortOwner $Port
 }
 # Demo mode is the default once a demo state is saved: the app runs on a throwaway copy of it. -Live starts on the data folder instead.
-if ($Demo -or (-not $Live -and (Test-Path (Join-Path $PSScriptRoot 'demo-master\productforge.db')))) {
-    $master = Join-Path $PSScriptRoot 'demo-master'
-    $run = Join-Path $PSScriptRoot 'demo-run'
+if ($Demo -or (-not $Live -and (Test-Path (Join-Path $PSScriptRoot 'demo\state\saved\productforge.db')))) {
+    $master = Join-Path $PSScriptRoot 'demo\state\saved'
+    $run = Join-Path $PSScriptRoot 'demo\state\run'
     if (-not (Test-Path (Join-Path $master 'productforge.db'))) { Write-Host "No saved demo state yet. Start without -Demo and use 'Save as demo state'." -ForegroundColor Red; exit 1 }
     if (Test-Path $run) { Remove-Item -LiteralPath $run -Recurse -Force -ErrorAction Stop }
     Copy-Item -LiteralPath $master -Destination $run -Recurse -ErrorAction Stop
@@ -62,7 +62,7 @@ if ($Demo -or (-not $Live -and (Test-Path (Join-Path $PSScriptRoot 'demo-master\
     Write-Host "DEMO SESSION: changes are temporary; nothing is sent to Databricks or GitHub." -ForegroundColor Cyan
 } else {
     Remove-Item Env:PRODUCTFORGE_DEMO_SESSION -ErrorAction SilentlyContinue
-    if ($env:PRODUCTFORGE_DATA -like '*demo-run') { Remove-Item Env:PRODUCTFORGE_DATA }
+    if ($env:PRODUCTFORGE_DATA -like '*demo-run' -or $env:PRODUCTFORGE_DATA -like '*demo\state\run') { Remove-Item Env:PRODUCTFORGE_DATA }
 }
-Write-Host "ProductForge on http://localhost:$Port  (demo password for demo users: productforge)"
+Write-Host "ProductForge on http://localhost:$Port  (demo password for demo users: demo)"
 & $venvPy -m uvicorn productforge.main:app --port $Port

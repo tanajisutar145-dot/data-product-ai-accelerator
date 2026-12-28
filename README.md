@@ -6,7 +6,7 @@ Per-engagement AI accelerator for data products. Design: `product-design.md`. UI
 ```powershell
 .\start.ps1            # creates .venv, installs requirements, serves http://localhost:8000
 ```
-Demo users: admin, architect, architect2, reviewer, approver, approver2. Demo password: `productforge`.
+Demo users: admin, architect, architect2, reviewer, approver, approver2. Demo password: `demo`.
 In the app press F1 for the Help and UI guide.
 
 ## Stack

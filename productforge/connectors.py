@@ -374,6 +374,8 @@ class DatabricksConnector(WarehouseConnector):
             raise PFError("The Databricks SQL driver is not installed. Run: pip install -r requirements-warehouses.txt", 501) from e
         c = self.cfg
         try:
+            if c["server_hostname"] == "your-workspace.cloud.databricks.com":
+                raise RuntimeError("Demo mode: this connection has dummy values and is not opened.")
             return dbsql.connect(server_hostname=c["server_hostname"], http_path=c["http_path"], access_token=c["access_token"], _user_agent_entry="ProductForge")
         except Exception as e:  # noqa
             raise PFError(f"Databricks connection failed: {e}", 502) from e
