@@ -1,2 +1,0 @@
-snowflake-connector-python>=3.6
-databricks-sql-connector>=3.0

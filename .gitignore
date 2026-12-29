@@ -1,6 +1,0 @@
-data/
-demo/state/
-demo-run/
-__pycache__/
-*.pyc
-.venv/

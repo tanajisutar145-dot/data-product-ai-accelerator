@@ -1,7 +1,0 @@
-facility_id,facility_name,facility_type,city,state,bed_count
-1,Austin General Hospital,Hospital,Austin,TX,85
-2,Boston General Hospital,Clinic,Boston,MA,310
-3,Denver General Hospital,Hospital,Denver,CO,202
-4,Seattle General Hospital,Hospital,Seattle,WA,149
-5,Atlanta General Hospital,Clinic,Atlanta,GA,92
-6,Chicago General Hospital,Hospital,Chicago,IL,155
